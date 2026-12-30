@@ -40,6 +40,22 @@ class Quotes {
         return (string)$b;
     }
 
+    /** Historial diario de cierres de un índice/ETF (Stooq) → [[fecha, centavos], …]. */
+    public static function history(string $sym): array {
+        return self::parseHistory(self::http('https://stooq.com/q/d/l/?i=d&s=' . urlencode(strtolower($sym) . (str_contains($sym, '.') ? '' : '.us'))));
+    }
+    public static function parseHistory(string $csv): array {
+        $lines = array_values(array_filter(array_map('trim', explode("\n", $csv)))); if (count($lines) < 2) return []; $h = array_map('strtolower', str_getcsv($lines[0], ',', '"', '')); $di = array_search('date', $h); $ci = array_search('close', $h); if ($di === false || $ci === false) return [];
+        $out = []; foreach (array_slice($lines, 1) as $l) { $r = str_getcsv($l, ',', '"', ''); if (isset($r[$di], $r[$ci]) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $r[$di]) && is_numeric($r[$ci])) $out[] = [$r[$di], (int)round((float)$r[$ci] * 100)]; } return $out;
+    }
+    /** Compara el rendimiento acumulado (TWR) del portafolio con el de un índice, en las mismas fechas. */
+    public static function compare(array $port, array $prices): array {
+        if (count($port) < 2 || !$prices) return ['dates' => [], 'portfolio' => [], 'index' => [], 'portfolio_return' => null, 'index_return' => null, 'diff' => null];
+        usort($prices, fn($a, $b) => strcmp($a[0], $b[0])); $at = function (string $d) use ($prices) { $v = null; foreach ($prices as [$pd, $pc]) { if ($pd > $d) break; $v = $pc; } return $v ?? $prices[0][1]; };
+        $base = $at($port[0]['date']); $dates = []; $p = []; $i = [];
+        foreach ($port as $x) { $dates[] = $x['date']; $p[] = round((float)$x['twr'], 2); $i[] = round(($at($x['date']) / $base - 1) * 100, 2); }
+        $pr = end($p); $ir = end($i); return ['dates' => $dates, 'portfolio' => $p, 'index' => $i, 'portfolio_return' => $pr, 'index_return' => $ir, 'diff' => round($pr - $ir, 2)];
+    }
     /** Update securities + watchlist of a user. */
     public static function refresh(int $uid): array {
         $s = json_decode((string)val('SELECT settings FROM users WHERE id=?', [$uid]) ?: '{}', true) ?: [];

@@ -529,6 +529,18 @@ $r->get('/investments/history', function () {
     $a = !empty($_GET['account_id']) ? (int)$_GET['account_id'] : null;
     return ['range' => $r, 'series' => Finance::portfolioHistory(uid(), $from, $a)];
 });
+$r->get('/investments/benchmark', function () {
+    $u = uid(); $sym = strtoupper(preg_replace('/[^A-Za-z0-9.^]/', '', (string)($_GET['symbol'] ?? 'SPY'))) ?: 'SPY'; $rg = $_GET['range'] ?? '1Y';
+    $d = ['1W' => 7, '1M' => 30, '3M' => 90, '6M' => 180, '1Y' => 365, '5Y' => 1825]; $from = isset($d[$rg]) ? date('Y-m-d', strtotime('-' . $d[$rg] . ' days')) : ($rg === 'YTD' ? date('Y-01-01') : '0000-00-00');
+    $a = !empty($_GET['account_id']) ? (int)$_GET['account_id'] : null; $port = Finance::portfolioHistory($u, $from, $a); $note = null;
+    $last = val('SELECT MAX(date) FROM index_prices WHERE symbol=?', [$sym]);
+    if (!$last || $last < date('Y-m-d', strtotime('-5 days'))) {
+        try { $h = Quotes::history($sym); if (!$h) throw new ApiError('Sin datos para ' . $sym, 404); q('DELETE FROM index_prices WHERE symbol=?', [$sym]); db()->beginTransaction(); foreach ($h as [$dt, $c]) insert('index_prices', ['symbol' => $sym, 'date' => $dt, 'close' => $c]); db()->commit(); $last = $h[count($h) - 1][0]; }
+        catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); if (!$last) throw new ApiError('No se pudo obtener el historial de ' . $sym . ': ' . $e->getMessage(), 502); $note = 'Usando datos guardados hasta ' . $last . ' (' . $e->getMessage() . ')'; }
+    }
+    $prices = array_map(fn($x) => [$x['date'], (int)$x['close']], all('SELECT date, close FROM index_prices WHERE symbol=? ORDER BY date', [$sym]));
+    return ['symbol' => $sym, 'range' => $rg, 'cached_until' => $last, 'note' => $note] + Quotes::compare($port, $prices);
+});
 $r->get('/investments/irr', function () {
     $d = ['1W' => 7, '1M' => 30, '3M' => 90, '6M' => 180, '1Y' => 365, '5Y' => 1825]; $rg = $_GET['range'] ?? '3M'; $u = uid();
     $from = isset($d[$rg]) ? date('Y-m-d', strtotime('-' . $d[$rg] . ' days')) : ($rg === 'YTD' ? date('Y-01-01') : '0000-00-00');
@@ -780,6 +792,12 @@ $r->post('/ai/test', fn() => ['reply' => AI::complete(uid(), 'Responde en españ
 $r->post('/ai/chat', function () { $m = inp('messages', []); if (!is_array($m) || !$m) throw new ApiError('Mensaje vacío'); return ['reply' => AI::chat(uid(), $m)]; });
 $r->post('/ai/task/{kind}', fn($p) => ['reply' => AI::task(uid(), $p['kind'])]);
 $r->post('/ai/categorize', fn() => AI::categorize(uid()));
+$r->post('/ai/receipt', function () {
+    $u = uid(); $mime = (string)inp('mime'); $b64 = preg_replace('/\s+/', '', (string)inp('image'));
+    if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) throw new ApiError('Usa una imagen JPG, PNG o WebP');
+    $raw = base64_decode($b64, true); if ($raw === false || strlen($raw) < 100 || strlen($raw) > 3 * 1024 * 1024) throw new ApiError('Imagen inválida o mayor de 3 MB');
+    return AI::receipt($u, $mime, $b64);
+});
 $r->post('/ai/categorize/apply', function () {
     $u = uid(); $n = 0; foreach ((array)inp('items', []) as $i) { $n += q('UPDATE transactions SET category_id=? WHERE id=? AND user_id=? AND category_id IS NULL', [(int)$i['category_id'], (int)$i['id'], $u])->rowCount(); } return ['applied' => $n];
 });

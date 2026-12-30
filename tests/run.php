@@ -122,6 +122,11 @@ t('passkeys: clave ES256 de COSE a PEM verifica una firma real', openssl_verify(
 $rs = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]); $rd = openssl_pkey_get_details($rs); $pem2 = WebAuthn::coseToPem([1 => 3, 3 => -257, -1 => $rd['rsa']['n'], -2 => $rd['rsa']['e']]); openssl_sign($msg, $sig2, $rs, OPENSSL_ALGO_SHA256);
 t('passkeys: clave RS256 de COSE a PEM verifica una firma real', openssl_verify($msg, $sig2, $pem2, OPENSSL_ALGO_SHA256) === 1);
 [$m] = WebAuthn::cbor(hex2bin('a3010203262001')); t('passkeys: decodificador CBOR (mapa con enteros negativos)', $m === [1 => 2, 3 => -7, -1 => 1]);
+require_once __DIR__ . '/../api/lib/Quotes.php'; $cmp = Quotes::compare([['date' => '2026-01-01', 'twr' => 0], ['date' => '2026-02-01', 'twr' => 5.0], ['date' => '2026-03-01', 'twr' => 8.0]], [['2025-12-31', 10000], ['2026-02-01', 10200], ['2026-03-01', 10500]]);
+t('rendimiento vs. índice: compara TWR contra el índice en las mismas fechas', $cmp['index_return'] === 5.0 && $cmp['portfolio_return'] === 8.0 && $cmp['diff'] === 3.0, json_encode($cmp));
+t('rendimiento vs. índice: interpreta el CSV histórico de Stooq', Quotes::parseHistory("Date,Open,High,Low,Close,Volume\n2026-01-02,1,2,0,512.34,100\n2026-01-05,1,2,0,N/D,1\n") === [['2026-01-02', 51234]]);
+[$rc1] = call('POST', '/ai/receipt', ['mime' => 'application/pdf', 'image' => 'AAAA']); [$rc2] = call('POST', '/ai/receipt', ['mime' => 'image/jpeg', 'image' => base64_encode(str_repeat('x', 500))]);
+t('recibos IA: rechaza formatos no admitidos y exige la IA activada', $rc1 === 400 && $rc2 === 400);
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);

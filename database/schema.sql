@@ -111,6 +111,12 @@ CREATE TABLE IF NOT EXISTS change_log (
   before_json {TEXT},
   undone INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS index_prices (
+  id {PK},
+  symbol VARCHAR(20) NOT NULL,
+  date VARCHAR(10) NOT NULL,
+  close BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tx_files (
   id {PK},
   user_id INTEGER NOT NULL,

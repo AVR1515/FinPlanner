@@ -251,3 +251,8 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Respaldo cifrado (Ajustes → Datos y respaldo): archivo `.fpbak` con AES-256-GCM y PBKDF2 (200 000 iteraciones), descarga y restauración con contraseña; respaldo automático por cron (`php api/cron/backup.php`, `FP_BACKUP_PASSWORD`, `FP_BACKUP_DIR`, `FP_BACKUP_KEEP`).
 - Registro de cambios de transacciones (30 días, hasta 800 entradas) con «Deshacer» para ediciones, altas y eliminaciones.
 - Passkeys WebAuthn (ES256/RS256, sin dependencias): alta en Ajustes → General y «Entrar con passkey» en el inicio de sesión. Requieren dominio (no IP) y HTTPS fuera de localhost.
+
+## Hito 29 — Fase 6: IA y externos (opcionales, usan tu propia clave)
+- Lectura de recibos con IA (Transacciones → Recibo): foto → comercio, fecha, total y categoría propuestos; tú revisas y guardas con el recibo adjunto (`POST /ai/receipt`, visión para Anthropic, OpenAI/compatibles y Gemini).
+- Categorización con IA (Transacciones → Categorizar): sugerencias con motivo y confianza, apoyadas en tu historial; nada cambia hasta aplicar.
+- Rendimiento vs. índice (Inversiones → Rendimiento): tu TWR contra SPY/QQQ/VTI/VT/AGG con historial de Stooq en caché (`GET /investments/benchmark`).

@@ -1,3 +1,4 @@
+import { renderBenchmark } from './benchmark.js';
 import { get, post, put, del, state, esc, icon, money, moneyCls, toCents, toDollars, fmtDate, today, modal, toast, confirmBox, formData, empty, accountOptions, refreshState } from '../core.js';
 import { donutBlock, lineChart, PALETTE } from '../charts.js';
 const ACTIONS = { buy: 'Compra', sell: 'Venta', div: 'Dividendo', reinvest: 'Reinversión', add: 'Acciones recibidas', remove: 'Acciones entregadas', split: 'Split' };
@@ -64,7 +65,8 @@ export async function render(el, { sub }) {
       body = `<div class="card pad" style="margin-bottom:18px"><div class="actions" style="gap:12px;justify-content:space-between">${acctSel}<input class="input" id="hq" placeholder="Buscar transacciones" value="${esc(q)}" style="width:240px"></div></div>
         <div class="card">${txs.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Fecha</th><th>Cuenta</th><th>Acción</th><th>Valor</th><th>Descripción</th><th class="r">Cant.</th><th class="r">Monto</th><th></th></tr></thead><tbody>${Object.keys(groups).sort().reverse().map((m) => `<tr><td colspan="8" style="background:var(--surface-2);font-weight:650">${new Date(m + '-02').toLocaleDateString('es-US', { month: 'long', year: 'numeric' })}</td></tr>` + groups[m].map((t) => `<tr><td>${fmtDate(t.date)}</td><td class="sub">${esc(aname(t.account_id))}</td><td>${ACTIONS[t.action] || t.action}</td><td><b>${esc(t.symbol || '')}</b></td><td class="sub">${esc(t.memo || '')}</td><td class="r num">${+t.quantity ? (+t.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 }) : '0'}</td><td class="r num ${['div', 'sell'].includes(t.action) ? 'pos' : ''}">${money(Math.abs(t.amount))}</td><td class="r"><button class="btn ghost icon-only sm" data-del="${t.id}">${icon('trash-2', 'sm')}</button></td></tr>`).join('')).join('')}</tbody></table></div>` : `<div class="card-body">${empty('arrow-left-right', 'Sin transacciones', 'Registra tu primera operación.')}</div>`}</div>`;
     }
-    el.innerHTML = head + body;
+    el.innerHTML = head + body + (tab === 'performance' ? '<div id="bm" style="margin-top:18px"></div>' : '');
+    if (tab === 'performance') renderBenchmark(el.querySelector('#bm'), range, acct);
     el.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { tab = b.dataset.t; q = ''; history.replaceState(null, '', '#/investments/' + tab); draw(); }));
     el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { mode = b.dataset.mode; localStorage.fp_perf = mode; draw(); }));
     el.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => { range = b.dataset.r; draw(); }));
