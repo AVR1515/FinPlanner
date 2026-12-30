@@ -73,7 +73,7 @@ class Reports {
             if ($pct > 1) $a[] = ['level' => 'danger', 'text' => "Sobregasto en {$c['name']}: " . round($pct * 100) . '% del presupuesto'];
             elseif ($pct > .85) $a[] = ['level' => 'warn', 'text' => "{$c['name']} está al " . round($pct * 100) . '% del presupuesto'];
         }
-        foreach (Finance::balances($uid) as $x) if (in_array($x['type'], ['checking']) && !$x['closed'] && $x['balance'] < 50000) $a[] = ['level' => 'warn', 'text' => "Saldo bajo en {$x['name']}"];
+        foreach (Finance::balances($uid) as $x) if (in_array($x['type'], ['checking']) && !$x['closed'] && $x['balance'] < 50000 && ($x['last_tx'] ?? '') >= date('Y-m-d', strtotime('-90 days'))) $a[] = ['level' => 'warn', 'text' => "Saldo bajo en {$x['name']}"];
         $big = one('SELECT payee, amount, date FROM transactions WHERE user_id=? AND transfer_id IS NULL AND amount<-50000 AND date>=? ORDER BY amount LIMIT 1', [$uid, date('Y-m-d', strtotime('-14 days'))]);
         if ($big) $a[] = ['level' => 'info', 'text' => 'Cargo grande reciente: ' . $big['payee']];
         $un = (int)val('SELECT COUNT(*) FROM transactions WHERE user_id=? AND category_id IS NULL AND is_split=0 AND transfer_id IS NULL', [$uid]);
