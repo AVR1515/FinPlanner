@@ -108,6 +108,7 @@ for ($i = 0; $i < 5; $i++) call('POST', '/transactions', ['account_id' => $chk['
 [, $sb] = call('GET', '/subscriptions'); $sf = null; foreach ($sb['items'] as $x) if ($x['key'] === 'streamfakeplus') $sf = $x;
 t('suscripciones: detecta cargo mensual estable', $sf !== null && $sf['cadence'] === 'monthly' && $sf['amount'] === 1599 && $sf['annual'] === 1599 * 12 && $sf['status'] === 'active', json_encode($sf));
 [, $an] = call('GET', '/reports-annual?year=' . $yy); t('resumen anual: 12 meses, totales y años', count($an['months']) === 12 && $an['income'] >= 500000 && in_array($yy, $an['years']), json_encode([$an['income'], $an['years']]));
+[, $rm] = call('GET', '/report-month?month=' . date('Y-m')); t('reporte mensual: ingresos, gastos, patrimonio y tarjetas', isset($rm['income'], $rm['expense'], $rm['networth']['end']) && is_array($rm['cards']) && $rm['tx_count'] > 0, json_encode([$rm['income'], $rm['expense']]));
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);

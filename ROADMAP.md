@@ -243,3 +243,6 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Resumen anual (Informes → Resumen anual): meses, comparación con el año anterior, categorías, comercios, mayores gastos, cambio de patrimonio (`GET /reports-annual`).
 - Suscripciones (Facturas e ingresos → Suscripciones): detección automática de cargos repetidos, aumentos de precio, canceladas y pagos fijos (`GET /subscriptions`).
 - Etiquetas fiscales por transacción + informe «Impuestos por etiquetas» con exportación CSV (`GET /tax/summary`).
+
+## Hito 27 — Fase 4: reporte mensual PDF
+- Informes → Reporte mensual (PDF): una página A4 con ingresos, gastos, ahorro, patrimonio, gasto vs. plan, categorías con tope, comercios, tarjetas, metas y salud financiera; navegación por mes y «Guardar PDF» (impresión del navegador) (`GET /report-month`).

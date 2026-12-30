@@ -262,6 +262,20 @@ $r->get('/subscriptions', function () {
     usort($out, fn($a, $b) => $b['annual'] <=> $a['annual']); $act = array_filter($out, fn($x) => $x['status'] === 'active');
     return ['items' => $out, 'monthly_total' => (int)round(array_sum(array_column($act, 'annual')) / 12), 'annual_total' => array_sum(array_column($act, 'annual')), 'count_active' => count($act)];
 });
+$r->get('/report-month', function () {
+    $u = uid(); $m = preg_match('/^\d{4}-\d{2}$/', (string)($_GET['month'] ?? '')) ? $_GET['month'] : date('Y-m'); [$from, $to] = Reports::monthRange($m); $prev = date('Y-m', strtotime($from . ' -1 month'));
+    $flat = Reports::flatSql(); $sum = fn($a, $b, $sg) => (int)val("SELECT COALESCE(SUM(ABS(amount)),0) FROM ($flat) f WHERE date>=? AND date<=? AND amount" . $sg, [$u, $a, $b]);
+    [$pf, $pt] = Reports::monthRange($prev); $inc = $sum($from, $to, '>0'); $exp = $sum($from, $to, '<0'); $pinc = $sum($pf, $pt, '>0'); $pexp = $sum($pf, $pt, '<0');
+    $b = Reports::budgetFor($u, $m); $cats = array_values(array_filter($b['categories'], fn($c) => $c['spent'] > 0 || $c['budget'] > 0)); usort($cats, fn($a, $c) => $c['spent'] <=> $a['spent']);
+    $planned = array_sum(array_column($b['categories'], 'budget')); $plSpent = array_sum(array_map(fn($c) => $c['budget'] > 0 ? $c['spent'] : 0, $b['categories']));
+    $ser = Finance::networthSeries($u); $at = function (string $d) use ($ser) { $v = null; foreach ($ser as $p) { if ($p['date'] <= $d) $v = ['assets' => (int)$p['assets'], 'liabilities' => (int)$p['liabilities']]; else break; } return $v; };
+    $nwS = $at(date('Y-m-d', strtotime($from . ' -1 day'))); $nwE = $at(min($to, date('Y-m-d'))); $net = fn($x) => $x ? $x['assets'] - $x['liabilities'] : null;
+    $cards = []; foreach (Finance::balances($u) as $a) if ($a['type'] === 'credit' && !$a['closed']) { $lim = (int)($a['credit_limit'] ?? 0); $bal = (int)$a['balance']; $cards[] = ['name' => $a['name'], 'balance' => -$bal, 'limit' => $lim, 'util' => $lim > 0 && $bal < 0 ? round(-$bal / $lim * 100, 1) : 0, 'apr' => (int)($a['apr'] ?? 0)]; }
+    $payees = array_map(fn($x) => ['payee' => $x['payee'], 'amount' => (int)$x['a'], 'count' => (int)$x['n']], all("SELECT payee, SUM(-amount) a, COUNT(*) n FROM ($flat) f WHERE date>=? AND date<=? AND amount<0 AND payee IS NOT NULL AND payee<>'' GROUP BY payee ORDER BY a DESC LIMIT 5", [$u, $from, $to]));
+    $goals = array_map(fn($g) => ['name' => $g['name'], 'current' => (int)$g['current'], 'target' => (int)$g['target']], all('SELECT name, current, target FROM goals WHERE user_id=? ORDER BY id LIMIT 6', [$u]));
+    $h = Reports::health($u); $subs = (int)val("SELECT COUNT(*) FROM transactions WHERE user_id=? AND date>=? AND date<=?", [$u, $from, $to]);
+    return ['month' => $m, 'user' => one('SELECT name FROM users WHERE id=?', [$u])['name'] ?? '', 'income' => $inc, 'expense' => $exp, 'prev' => ['income' => $pinc, 'expense' => $pexp], 'plan' => ['planned' => $planned, 'spent' => $plSpent], 'categories' => array_slice($cats, 0, 10), 'networth' => ['start' => $net($nwS), 'end' => $net($nwE), 'assets' => $nwE['assets'] ?? null, 'liabilities' => $nwE['liabilities'] ?? null], 'cards' => $cards, 'payees' => $payees, 'goals' => $goals, 'health' => $h['score'] ?? null, 'tx_count' => $subs];
+});
 $r->get('/transactions/insights', function () {
     $u = uid(); $f = $_GET; $f['limit'] = 500; $mon = []; $pay = []; $cat = []; $big = []; $dup = []; $n = 0; $exp = 0; $inc = 0; $ne = 0; $dows = array_fill(0, 7, 0);
     for ($off = 0; $off < 20000; $off += 500) {

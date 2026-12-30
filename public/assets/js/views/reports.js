@@ -1,6 +1,7 @@
 import { get, post, put, del, state, esc, icon, money, moneyCls, fmtDate, monthLabel, empty, today, modal, toast, confirmBox, formData } from '../core.js';
 import { renderAnnual } from './annual.js';
 import { renderTaxTags } from './taxtags.js';
+import { renderMonthPdf } from './monthpdf.js';
 import { donutBlock, barChart, lineChart, PALETTE } from '../charts.js';
 
 /* ---------- Informes fijos: siempre disponibles y siempre actualizados ---------- */
@@ -11,6 +12,7 @@ const PRESETS = [
   { slug: 'income-summary', title: 'Resumen de ingresos', desc: 'Tus ingresos a lo largo del tiempo', icon: 'banknote', color: '#22c55e', view: 'matrix', cfg: { flow: 'income', group: 'category', range: 'last12' } },
   { slug: 'income-expense', title: 'Ingresos y gastos', desc: 'Compara ingresos y gastos', icon: 'arrow-left-right', color: '#0ea5e9', view: 'incexp', cfg: { flow: 'both', group: 'month', range: 'last12' } },
   { slug: 'networth', title: 'Patrimonio', desc: 'Tu patrimonio neto en el tiempo', icon: 'landmark', color: '#a855f7', view: 'networth', cfg: { range: 'last12' } },
+  { slug: 'month-pdf', title: 'Reporte mensual (PDF)', desc: 'Una página para guardar o imprimir', icon: 'file-text', color: '#ec4899', view: 'monthpdf', cfg: {} },
   { slug: 'annual', title: 'Resumen anual', desc: 'Tu año completo y vs. el anterior', icon: 'calendar', color: '#f59e0b', view: 'annual', cfg: {} },
   { slug: 'tax-tags', title: 'Impuestos por etiquetas', desc: 'Deducciones marcadas y exportación', icon: 'tag', color: '#14b8a6', view: 'taxtags', cfg: {} },
   { slug: 'taxes', title: 'Impuestos', desc: 'Ingresos gravables y deducciones', icon: 'calculator', color: '#0d9488', view: 'taxes', cfg: { range: 'last_year' } },
@@ -43,6 +45,7 @@ const csvOut = (rows, name) => { const blob = new Blob(['\ufeff' + rows.map((r) 
 export async function render(el, { sub }) {
   const [a, b] = [sub[0], sub[1]];
   if (!a) return home(el);
+  if (a === 'month-pdf') return renderMonthPdf(el, b || '');
   if (a === 'annual') return renderAnnual(el, b ? +b : new Date().getFullYear());
   if (a === 'tax-tags') return renderTaxTags(el, b ? +b : 0);
   if (a === 'new') return report(el, { title: 'Informe nuevo', view: 'breakdown', cfg: {}, custom: true, isNew: true });
