@@ -13,8 +13,9 @@ t('TOTP rechaza reutilización', Totp::verify($s, $c, intdiv(time(), 30) + 1) ==
 t('TOTP rechaza código erróneo', Totp::verify($s, $c === '000000' ? '111111' : '000000') === null);
 
 $port = random_int(20000, 29999); $db = sys_get_temp_dir() . '/fp_test_' . getmypid() . '.sqlite'; @unlink($db);
-$proc = proc_open(['php', '-S', "127.0.0.1:$port", '-t', __DIR__ . '/../public', __DIR__ . '/../public/router.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, ['FP_SQLITE' => $db, 'FP_APP_KEY' => 'test-key', 'PATH' => getenv('PATH')]);
-register_shutdown_function(function () use ($proc, $db) { proc_terminate($proc); @unlink($db); });
+$proc = proc_open(['php', '-S', "127.0.0.1:$port", '-t', __DIR__ . '/../public', __DIR__ . '/../public/router.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, ['FP_SQLITE' => $db, 'FP_APP_KEY' => 'test-key', 'FP_SIMPLEFIN_DEV' => '1', 'PATH' => getenv('PATH')]);
+$mport = $port + 1; $mproc = proc_open(['php', '-S', "127.0.0.1:$mport", __DIR__ . '/mock_simplefin.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $mpipes);
+register_shutdown_function(function () use ($proc, $mproc, $db) { proc_terminate($proc); proc_terminate($mproc); @unlink($db); });
 for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $port)) break; usleep(100000); }
 
 $jar = []; $csrf = '';
@@ -130,6 +131,18 @@ t('recibos IA: rechaza formatos no admitidos y exige la IA activada', $rc1 === 4
 [, $ss] = call('GET', '/sync/status'); [, $sa] = call('POST', '/sync/all', ['auto' => 1]); t('sincronización: estado y actualizar todo sin conexiones', $ss['connections'] === 0 && $sa['connections'] === 0 && $sa['errors'] === []);
 (new PDO('sqlite:' . $db))->exec("INSERT INTO bank_connections (user_id, provider, access_enc, status, created_at) VALUES (1, 'simplefin', 'zzzz', 'active', '2026-01-01')"); [, $sb2] = call('POST', '/sync/all', ['auto' => 0]);
 t('sincronización: un error de conexión se informa sin romper el resto', $sb2['connections'] === 1 && $sb2['synced'] === 0 && count($sb2['errors']) === 1, json_encode($sb2['errors']));
+(new PDO('sqlite:' . $db))->exec('DELETE FROM bank_connections');
+for (usleep(300000), $i = 0; $i < 20 && !@fsockopen('127.0.0.1', $mport); $i++) usleep(100000);
+[$bad] = call('POST', '/connections/simplefin', ['token' => base64_encode('http://10.0.0.5/claim/x')]); t('SimpleFIN: rechaza tokens que no apuntan a simplefin.org', $bad === 400);
+[, $mb] = call('POST', '/accounts', ['name' => 'Mock Bank Checking', 'type' => 'checking']); $day2 = date('Y-m-d', strtotime('-3 days')); call('POST', '/transactions', ['account_id' => $mb['id'], 'date' => $day2, 'amount' => -5000, 'payee' => 'Store', 'no_rules' => 1]);
+[, $pv] = call('POST', '/connections/simplefin', ['token' => base64_encode("http://127.0.0.1:$mport/claim/tok")]);
+$a1 = array_values(array_filter($pv['accounts'], fn($x) => $x['sf_id'] === 'A1'))[0] ?? null; [, $lst0] = call('GET', '/connections');
+t('SimpleFIN: la conexión queda pendiente y sugiere vincular con la cuenta existente', count($pv['accounts']) === 2 && $a1['suggested_account_id'] === $mb['id'] && $lst0[0]['status'] === 'pending', json_encode($a1));
+[, $res] = call('POST', '/connections/' . $pv['id'] . '/links', ['links' => [['sf_id' => 'A1', 'action' => 'link', 'account_id' => $mb['id']], ['sf_id' => 'A2', 'action' => 'ignore']]]);
+[, $bal] = call('GET', '/bootstrap'); $mbal = null; $names = []; foreach ($bal['accounts'] as $x) { $names[] = $x['name']; if ($x['id'] === $mb['id']) $mbal = $x['balance']; }
+t('SimpleFIN: enlaza el movimiento repetido, importa el nuevo y ajusta el saldo', $res['transactions_new'] === 1 && $res['transactions_linked'] === 1 && $res['accounts_new'] === 0 && $mbal === 12345 && !in_array('Mock Bank Savings', $names), json_encode([$res, $mbal]));
+[, $res2] = call('POST', '/connections/' . $pv['id'] . '/links', ['links' => [['sf_id' => 'A1', 'action' => 'link', 'account_id' => $mb['id']], ['sf_id' => 'A2', 'action' => 'ignore']]]); [, $lst1] = call('GET', '/connections');
+t('SimpleFIN: volver a sincronizar no duplica y la conexión queda activa con etiqueta', $res2['transactions_new'] === 0 && $lst1[0]['status'] === 'active' && $lst1[0]['label'] === 'Mock Bank' && $lst1[0]['accounts'] === 1, json_encode($lst1[0]));
 (new PDO('sqlite:' . $db))->exec('DELETE FROM bank_connections');
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];

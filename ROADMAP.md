@@ -260,3 +260,8 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 ## Hito 30 — Repaso final
 - Botón «Actualizar» en la barra superior: sincroniza todas las cuentas conectadas (SimpleFIN) y las cotizaciones (`POST /sync/all`); al abrir o recargar la app sincroniza sola si la última vez fue hace más de 15 min (`GET /sync/status`).
 - Móvil: barra superior compacta y sin desbordes horizontales en las 41 rutas revisadas; rejillas con `minmax(0, …)` y listas con truncado de texto.
+
+## Hito 31 — Flujo de conexión SimpleFIN
+- Conectar ya no crea cuentas a ciegas: paso «Vincular cuentas» (vincular con una cuenta existente, crear nueva o ignorar), con sugerencias por nombre.
+- Al vincular con historial importado (CSV/Quicken) los movimientos repetidos se enlazan y no se duplican; el saldo se ajusta al del banco.
+- Validación del token (solo https a simplefin.org), «Reconectar» con token nuevo, etiqueta del banco y nº de cuentas, servidor SimpleFIN simulado en las pruebas.

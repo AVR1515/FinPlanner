@@ -620,19 +620,22 @@ $r->get('/sync/status', function () { $u = uid(); $c = all('SELECT id, status, l
 /** Actualiza todas las cuentas conectadas (y las cotizaciones). Con auto=1 omite las sincronizadas hace menos de 15 min. */
 $r->post('/sync/all', function () {
     $u = uid(); $auto = !empty(inp('auto')); $res = ['connections' => 0, 'synced' => 0, 'skipped' => 0, 'transactions_new' => 0, 'accounts_new' => 0, 'errors' => [], 'quotes_updated' => 0];
-    foreach (all('SELECT id, last_sync FROM bank_connections WHERE user_id=?', [$u]) as $c) {
+    foreach (all("SELECT id, last_sync FROM bank_connections WHERE user_id=? AND status<>'pending'", [$u]) as $c) {
         $res['connections']++; if ($auto && $c['last_sync'] && strtotime($c['last_sync']) > time() - 900) { $res['skipped']++; continue; }
         try { $x = SimpleFin::sync($u, (int)$c['id']); $res['synced']++; $res['transactions_new'] += (int)($x['transactions_new'] ?? 0); $res['accounts_new'] += (int)($x['accounts_new'] ?? 0); } catch (Throwable $e) { $res['errors'][] = $e->getMessage(); }
     }
     if (!$auto || $res['synced']) { try { if (all('SELECT 1 FROM securities WHERE user_id=? LIMIT 1', [$u]) || all('SELECT 1 FROM watchlist WHERE user_id=? LIMIT 1', [$u])) $res['quotes_updated'] = (int)(Quotes::refresh($u)['updated'] ?? 0); } catch (Throwable $e) { $res['errors'][] = 'Cotizaciones: ' . $e->getMessage(); } }
     if ($res['synced']) Finance::snapshot($u); return $res + ['last_sync' => now()];
 });
-$r->get('/connections', fn() => all('SELECT id, provider, status, last_sync, error, created_at FROM bank_connections WHERE user_id=?', [uid()]));
+$r->get('/connections', fn() => array_map(function ($c) { $c['accounts'] = (int)val('SELECT COUNT(*) FROM accounts WHERE connection_id=?', [$c['id']]); return $c; }, all('SELECT id, provider, status, last_sync, error, label, created_at FROM bank_connections WHERE user_id=?', [uid()])));
 $r->post('/connections/simplefin', function () {
     $u = uid(); $url = SimpleFin::claim((string)inp('token'));
-    $id = insert('bank_connections', ['user_id' => $u, 'provider' => 'simplefin', 'access_enc' => encryptSecret($url), 'status' => 'active', 'created_at' => now()]);
-    return ['id' => $id] + SimpleFin::sync($u, $id, true);
+    $id = insert('bank_connections', ['user_id' => $u, 'provider' => 'simplefin', 'access_enc' => encryptSecret($url), 'status' => 'pending', 'created_at' => now()]);
+    try { return SimpleFin::preview($u, $id); } catch (Throwable $e) { q('DELETE FROM bank_connections WHERE id=?', [$id]); throw $e; }
 });
+$r->get('/connections/{id}/accounts', fn($p) => SimpleFin::preview(uid(), (int)$p['id']));
+$r->post('/connections/{id}/links', function ($p) { $u = uid(); $first = (string)val('SELECT status FROM bank_connections WHERE id=? AND user_id=?', [(int)$p['id'], $u]) === 'pending'; SimpleFin::applyLinks($u, (int)$p['id'], (array)inp('links', [])); return SimpleFin::sync($u, (int)$p['id'], $first); });
+$r->post('/connections/{id}/reconnect', function ($p) { $u = uid(); if (!one('SELECT id FROM bank_connections WHERE id=? AND user_id=?', [(int)$p['id'], $u])) throw new ApiError('Conexión no encontrada', 404); $url = SimpleFin::claim((string)inp('token')); q('UPDATE bank_connections SET access_enc=?, status=?, error=NULL WHERE id=?', [encryptSecret($url), 'active', (int)$p['id']]); return SimpleFin::sync($u, (int)$p['id']); });
 $r->post('/connections/{id}/sync', fn($p) => SimpleFin::sync(uid(), (int)$p['id']));
 $r->delete('/connections/{id}', function ($p) { $u = uid(); q('UPDATE accounts SET connection_id=NULL WHERE user_id=? AND connection_id=?', [$u, $p['id']]); q('DELETE FROM bank_connections WHERE id=? AND user_id=?', [$p['id'], $u]); return ['ok' => true]; });
 
