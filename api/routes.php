@@ -616,6 +616,17 @@ $r->get('/export/{fmt}', function ($p) {
 });
 
 // ---------- Bank connections ----------
+$r->get('/sync/status', function () { $u = uid(); $c = all('SELECT id, status, last_sync, error FROM bank_connections WHERE user_id=?', [$u]); $ls = null; foreach ($c as $x) if ($x['last_sync'] && (!$ls || $x['last_sync'] > $ls)) $ls = $x['last_sync']; return ['connections' => count($c), 'last_sync' => $ls, 'errors' => count(array_filter($c, fn($x) => $x['status'] === 'error'))]; });
+/** Actualiza todas las cuentas conectadas (y las cotizaciones). Con auto=1 omite las sincronizadas hace menos de 15 min. */
+$r->post('/sync/all', function () {
+    $u = uid(); $auto = !empty(inp('auto')); $res = ['connections' => 0, 'synced' => 0, 'skipped' => 0, 'transactions_new' => 0, 'accounts_new' => 0, 'errors' => [], 'quotes_updated' => 0];
+    foreach (all('SELECT id, last_sync FROM bank_connections WHERE user_id=?', [$u]) as $c) {
+        $res['connections']++; if ($auto && $c['last_sync'] && strtotime($c['last_sync']) > time() - 900) { $res['skipped']++; continue; }
+        try { $x = SimpleFin::sync($u, (int)$c['id']); $res['synced']++; $res['transactions_new'] += (int)($x['transactions_new'] ?? 0); $res['accounts_new'] += (int)($x['accounts_new'] ?? 0); } catch (Throwable $e) { $res['errors'][] = $e->getMessage(); }
+    }
+    if (!$auto || $res['synced']) { try { if (all('SELECT 1 FROM securities WHERE user_id=? LIMIT 1', [$u]) || all('SELECT 1 FROM watchlist WHERE user_id=? LIMIT 1', [$u])) $res['quotes_updated'] = (int)(Quotes::refresh($u)['updated'] ?? 0); } catch (Throwable $e) { $res['errors'][] = 'Cotizaciones: ' . $e->getMessage(); } }
+    if ($res['synced']) Finance::snapshot($u); return $res + ['last_sync' => now()];
+});
 $r->get('/connections', fn() => all('SELECT id, provider, status, last_sync, error, created_at FROM bank_connections WHERE user_id=?', [uid()]));
 $r->post('/connections/simplefin', function () {
     $u = uid(); $url = SimpleFin::claim((string)inp('token'));

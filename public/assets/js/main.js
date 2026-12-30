@@ -62,7 +62,7 @@ function renderShell() {
     <div class="main"><header class="topbar"><button class="btn ghost icon-only menu-btn" id="menu" aria-label="Menú">${icon('menu')}</button>
       <div class="search">${icon('search', 'sm')}<input class="input" id="gsearch" placeholder="Buscar transacciones…" aria-label="Buscar"></div><div class="spacer"></div>
       <a class="btn ask-ai" href="#/ai">${icon('sparkles', 'sm')}<span class="hide-m">Preguntar a la IA</span></a><button class="btn ghost icon-only" id="help" title="Ayuda" aria-label="Ayuda">${icon('help-circle')}</button><a class="btn ghost icon-only" href="#/settings" title="Ajustes" aria-label="Ajustes">${icon('settings')}</a><button class="btn ghost icon-only bell" id="bell" title="Notificaciones" aria-label="Notificaciones">${icon('bell')}</button><button class="btn ghost icon-only" id="theme" title="Cambiar tema" aria-label="Cambiar tema">${icon('moon')}</button>
-      <button class="btn" id="quick" title="Entrada rápida (Q)">${icon('zap', 'sm')}<span class="hide-m">Rápida</span></button><button class="btn primary" id="addtx">${icon('plus', 'sm')}<span class="hide-m">Nueva transacción</span></button><button class="avatar avatar-btn" id="avatar" title="Mi cuenta" aria-label="Mi cuenta">${esc((state.user.name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</button></header>
+      <button class="btn" id="refresh" title="Actualizar cuentas conectadas">${icon('refresh-cw', 'sm')}<span class="hide-m">Actualizar</span></button><button class="btn" id="quick" title="Entrada rápida (Q)">${icon('zap', 'sm')}<span class="hide-m">Rápida</span></button><button class="btn primary" id="addtx">${icon('plus', 'sm')}<span class="hide-m">Nueva transacción</span></button><button class="avatar avatar-btn" id="avatar" title="Mi cuenta" aria-label="Mi cuenta">${esc((state.user.name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</button></header>
       <main class="content" id="view"></main></div><a class="fab-ai" href="#/ai" title="Preguntar a la IA" aria-label="Preguntar a la IA">${icon('sparkles')}</a></div>`;
   const logout = async () => { await post('/auth/logout'); location.hash = ''; location.reload(); };
   const setRail = (c) => { $('.app').classList.toggle('collapsed', c); localStorage.setItem('fp_rail', c ? '1' : '0'); $('#rail').innerHTML = `${icon(c ? 'chevron-right' : 'chevron-left', 'sm')}<span class="rail-text">Contraer</span>`; $('#rail').title = c ? 'Expandir menú' : 'Contraer menú'; };
@@ -84,6 +84,19 @@ function renderShell() {
   $('#sidebar').addEventListener('click', (e) => { if (e.target.closest('a')) $('#sidebar').classList.remove('open'); });
   $('#addtx').onclick = () => openTxForm({ onSaved: () => route() });
   $('#quick').onclick = () => openQuick(() => route());
+  const ago = (iso) => { if (!iso) return 'nunca'; const s = (Date.now() - new Date(iso.replace(' ', 'T') + (iso.includes('Z') || iso.includes('+') ? '' : 'Z')).getTime()) / 1000; return s < 90 ? 'hace un momento' : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : `hace ${Math.round(s / 86400)} d`; };
+  const doSync = async (auto) => {
+    const b = $('#refresh'); if (!b || b.disabled) return; b.disabled = true; b.classList.add('spinning');
+    try {
+      const r = await post('/sync/all', { auto: auto ? 1 : 0 });
+      if (r.errors.length && !auto) toast(r.errors[0], 'error'); else if (!auto) toast(r.connections ? (r.transactions_new ? `Actualizado: +${r.transactions_new} transacciones nuevas` : 'Todo al día, sin movimientos nuevos') : 'Vista actualizada. Conecta tu banco en Ajustes → Conexiones bancarias para traer movimientos automáticamente.');
+      if (r.transactions_new || r.accounts_new || r.quotes_updated || !auto) { await refreshState(); route(); }
+      b.title = `Actualizar cuentas conectadas · última: ${ago(r.last_sync)}`;
+    } catch (e) { if (!auto) toast(e.message, 'error'); }
+    b.disabled = false; b.classList.remove('spinning');
+  };
+  $('#refresh').onclick = () => doSync(false);
+  get('/sync/status').then((s) => { $('#refresh').title = `Actualizar cuentas conectadas · última: ${ago(s.last_sync)}`; if (s.connections) doSync(true); }).catch(() => {});
   $('#gsearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') location.hash = '#/transactions?q=' + encodeURIComponent(e.target.value); });
   const setIcon = () => { $('#theme').innerHTML = icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon'); }; setIcon();
   $('#theme').onclick = async () => {

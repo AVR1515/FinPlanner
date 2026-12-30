@@ -256,3 +256,7 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Lectura de recibos con IA (Transacciones → Recibo): foto → comercio, fecha, total y categoría propuestos; tú revisas y guardas con el recibo adjunto (`POST /ai/receipt`, visión para Anthropic, OpenAI/compatibles y Gemini).
 - Categorización con IA (Transacciones → Categorizar): sugerencias con motivo y confianza, apoyadas en tu historial; nada cambia hasta aplicar.
 - Rendimiento vs. índice (Inversiones → Rendimiento): tu TWR contra SPY/QQQ/VTI/VT/AGG con historial de Stooq en caché (`GET /investments/benchmark`).
+
+## Hito 30 — Repaso final
+- Botón «Actualizar» en la barra superior: sincroniza todas las cuentas conectadas (SimpleFIN) y las cotizaciones (`POST /sync/all`); al abrir o recargar la app sincroniza sola si la última vez fue hace más de 15 min (`GET /sync/status`).
+- Móvil: barra superior compacta y sin desbordes horizontales en las 41 rutas revisadas; rejillas con `minmax(0, …)` y listas con truncado de texto.

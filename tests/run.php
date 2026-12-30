@@ -127,6 +127,10 @@ t('rendimiento vs. índice: compara TWR contra el índice en las mismas fechas',
 t('rendimiento vs. índice: interpreta el CSV histórico de Stooq', Quotes::parseHistory("Date,Open,High,Low,Close,Volume\n2026-01-02,1,2,0,512.34,100\n2026-01-05,1,2,0,N/D,1\n") === [['2026-01-02', 51234]]);
 [$rc1] = call('POST', '/ai/receipt', ['mime' => 'application/pdf', 'image' => 'AAAA']); [$rc2] = call('POST', '/ai/receipt', ['mime' => 'image/jpeg', 'image' => base64_encode(str_repeat('x', 500))]);
 t('recibos IA: rechaza formatos no admitidos y exige la IA activada', $rc1 === 400 && $rc2 === 400);
+[, $ss] = call('GET', '/sync/status'); [, $sa] = call('POST', '/sync/all', ['auto' => 1]); t('sincronización: estado y actualizar todo sin conexiones', $ss['connections'] === 0 && $sa['connections'] === 0 && $sa['errors'] === []);
+(new PDO('sqlite:' . $db))->exec("INSERT INTO bank_connections (user_id, provider, access_enc, status, created_at) VALUES (1, 'simplefin', 'zzzz', 'active', '2026-01-01')"); [, $sb2] = call('POST', '/sync/all', ['auto' => 0]);
+t('sincronización: un error de conexión se informa sin romper el resto', $sb2['connections'] === 1 && $sb2['synced'] === 0 && count($sb2['errors']) === 1, json_encode($sb2['errors']));
+(new PDO('sqlite:' . $db))->exec('DELETE FROM bank_connections');
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);
