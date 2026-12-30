@@ -266,3 +266,4 @@ a.tile:hover { border-color: var(--accent); }
 .ap-acct { gap: 8px; } .ap-acct > span:last-child, .ap-acct .num { white-space: nowrap; flex: none; } .ap-acct > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .alert.success { background: var(--pos-soft); color: var(--pos); }
+.section-tabs { margin: 0 0 16px; overflow-x: auto; max-width: 100%; }

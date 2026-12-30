@@ -1,7 +1,7 @@
 import { openReconcile } from './reconcile.js';
 import { cardsSummary } from './cards-summary.js';
 import { sparkline, donutBlock, barChart, PALETTE } from '../charts.js';
-import { state, get, post, put, del, esc, icon, money, modal, toast, toCents, toDollars, typeIcon, typeLabel, ACCOUNT_TYPES, confirmBox, empty, fmtDate, formData, refreshState } from '../core.js';
+import { state, get, post, put, del, esc, icon, money, modal, toast, toCents, toDollars, typeIcon, typeLabel, ACCOUNT_TYPES, confirmBox, empty, fmtDate, formData, refreshState, splitTabs } from '../core.js';
 
 export async function render(el) {
   let ins = {};
@@ -24,6 +24,7 @@ export async function render(el) {
     el.innerHTML = `<div class="page-head"><div><h1>Cuentas</h1><p>Todas tus cuentas con su saldo actual.</p></div><div class="actions"><a class="btn" href="#/settings/import">${icon('upload', 'sm')} Importar</a><a class="btn" href="#/settings/connections">${icon('link', 'sm')} Conectar banco</a><button class="btn primary" id="add">${icon('plus', 'sm')} Nueva cuenta</button></div></div>
       <div class="grid g3" style="margin-bottom:18px"><div class="card pad stat"><div class="label">Activos</div><div class="value num pos">${money(sum(assets), { round: true })}</div></div><div class="card pad stat"><div class="label">Pasivos</div><div class="value num neg">${money(sum(liabs), { round: true })}</div></div><div class="card pad stat"><div class="label">Patrimonio neto</div><div class="value num">${money(sum(assets) - sum(liabs), { round: true })}</div></div></div>
       ${accts.length ? cardsSummary(open.filter((a) => a.type === 'credit'), ins) + overview(assets, liabs) + `<div class="grid g2" style="align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))"><div>${group('Activos', assets, sum(assets))}</div><div>${group('Pasivos', liabs, sum(liabs))}${closed.length ? `<div class="card"><div class="card-head"><h2>Cerradas</h2></div><div class="card-body" style="padding-top:6px">${closed.map(row).join('')}</div></div>` : ''}</div></div>` : empty('landmark', 'Aún no tienes cuentas', 'Añade tu primera cuenta o importa datos desde Quicken.', '<button class="btn primary" id="add2">Nueva cuenta</button>')}`;
+    { const c = [...el.children]; splitTabs(el, 'accounts', [['Resumen', [c[1], c[3]]], ['Tarjetas de crédito', [c[2]]], ['Todas las cuentas', [c[4]]]]); }
     el.querySelector('#add')?.addEventListener('click', () => form()); el.querySelector('#add2')?.addEventListener('click', () => form());
     el.querySelectorAll('[data-rec]').forEach((b) => (b.onclick = () => openReconcile(b.dataset.rec, reload)));
     el.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => form(state.accounts.find((a) => a.id == b.dataset.edit))));

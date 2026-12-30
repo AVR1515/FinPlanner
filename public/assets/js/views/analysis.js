@@ -1,4 +1,4 @@
-import { get, money, esc, icon, fmtDate, empty, loading } from '../core.js';
+import { get, money, esc, icon, fmtDate, empty, loading, splitTabs } from '../core.js';
 import { barChart, lineChart } from '../charts.js';
 
 const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -71,6 +71,7 @@ export async function render(el) {
         <div class="card"><div class="card-head"><div><h2>Pagos recurrentes detectados</h2><div class="sub">Calculados con tu historial de transacciones</div></div></div>${d.subs.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Pago</th><th>Frecuencia</th><th class="r">Monto</th><th class="r">Al año</th><th class="hide-m">Próximo</th></tr></thead><tbody>${d.subs.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="cell-sub">${esc(s.category)} · ${s.count} cobros</div></td><td>${s.period}</td><td class="r num">${money(s.amount)} ${s.change > 3 ? `<span class="chip neg" title="Subió en el último cobro">▲ ${s.change}%</span>` : ''}</td><td class="r num"><b>${money(s.annual, { round: true })}</b></td><td class="hide-m sub">${fmtDate(s.next)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card-body sub">No se detectaron pagos recurrentes todavía.</div>'}</div>
         <div class="card"><div class="card-head"><div><h2>Comercios principales</h2><div class="sub">Últimos ${months} meses</div></div></div><div class="card-body">${d.merchants.map((m) => { const ch = m.prev > 0 ? ((m.total - m.prev) / m.prev) * 100 : null; return `<div class="list-item"><div class="grow"><b class="ellipsis">${esc(m.name)}</b><div class="cell-sub">${m.count} compras · promedio ${money(m.avg, { round: true })}</div></div><div style="text-align:right"><b class="num">${money(m.total, { round: true })}</b>${ch !== null && Math.abs(ch) >= 10 ? `<div class="cell-sub ${ch > 0 ? 'neg' : 'pos'}">${ch > 0 ? '▲' : '▼'} ${Math.abs(ch).toFixed(0)}%</div>` : ''}</div></div>`; }).join('')}</div></div>
       </div>`;
+    const c = [...box.children]; splitTabs(box, 'analysis', [['Resumen', [c[0], c[1], c[2], c[3]]], ['Patrones', [c[4], c[5]]], ['Detalle', [c[6], c[7]]]]);
   };
   await draw();
 }

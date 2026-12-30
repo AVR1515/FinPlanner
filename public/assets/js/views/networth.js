@@ -1,4 +1,4 @@
-import { get, state, esc, icon, money, moneyCls, fmtDate, typeLabel, empty } from '../core.js';
+import { get, state, esc, icon, money, moneyCls, fmtDate, typeLabel, empty, splitTabs } from '../core.js';
 import { lineChart, PALETTE } from '../charts.js';
 import { renderExtra } from './networth-extra.js';
 
@@ -38,7 +38,8 @@ export async function render(el) {
     el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { s.tab = b.dataset.tab; draw(); })); el.querySelectorAll('[data-pc]').forEach((b) => (b.onclick = () => { s.pct = b.dataset.pc === '1'; draw(); }));
     el.querySelectorAll('.nw-group .nw-group > .nw-row').forEach((r) => (r.onclick = () => { const k = r.dataset.t; r.parentElement.classList.toggle('closed'); s.closed.has(k) ? s.closed.delete(k) : s.closed.add(k); localStorage.setItem('fp_nw_closed', JSON.stringify([...s.closed])); }));
     if (innerWidth < 1000) el.querySelector('#nwg').style.gridTemplateColumns = '1fr';
-    const ex = document.createElement('div'); el.appendChild(ex); renderExtra(ex, d);
+    const ex = document.createElement('div'); el.appendChild(ex); renderExtra(ex, d); const k = [...ex.children], c = [...el.children];
+    splitTabs(el, 'networth', [['Resumen', [c[2], c[3], k[0]]], ['Cuentas', [el.querySelector('#nwg')]], ['Composición', [k[1]]], ['Proyección', [k[2], k[3]]]]);
   };
   await draw();
 }

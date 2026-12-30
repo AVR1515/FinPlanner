@@ -117,3 +117,12 @@ document.addEventListener('mousemove', (e) => {
   tip.innerHTML = t.dataset.tip; tip.style.opacity = 1;
   const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 14) + 'px'; tip.style.top = e.clientY + 16 + 'px';
 });
+
+/** Divide una pantalla larga en pestañas: groups = [[etiqueta, [nodos…]], …]. Recuerda la pestaña elegida por pantalla. */
+export function splitTabs(el, key, groups) {
+  groups = groups.map(([l, n]) => [l, n.filter(Boolean)]).filter(([, n]) => n.length); if (groups.length < 2) return;
+  const first = groups[0][1][0], saved = sessionStorage.getItem('fp_tab_' + key), bar = document.createElement('div'); bar.className = 'tabs section-tabs';
+  const show = (i) => { sessionStorage.setItem('fp_tab_' + key, groups[i][0]); groups.forEach(([, n], j) => n.forEach((x) => (x.style.display = j === i ? '' : 'none'))); bar.querySelectorAll('button').forEach((b, j) => b.classList.toggle('active', j === i)); window.dispatchEvent(new Event('resize')); };
+  bar.innerHTML = groups.map(([l], i) => `<button type="button">${l}</button>`).join(''); bar.querySelectorAll('button').forEach((b, i) => (b.onclick = () => show(i)));
+  first.parentNode.insertBefore(bar, first); show(Math.max(0, groups.findIndex(([l]) => l === saved)));
+}

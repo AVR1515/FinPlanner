@@ -1,4 +1,4 @@
-import { get, state, esc, icon, fmtDate } from '../core.js';
+import { get, state, esc, icon, fmtDate, splitTabs } from '../core.js';
 import { gaugeArcs, lineChart } from '../charts.js';
 
 const C = { control: '#38bdf8', growth: '#a78bfa', resilience: '#3b82f6' };
@@ -23,5 +23,6 @@ export async function render(el) {
   ${metricsHtml(h)}
   <h2 style="margin:26px 0 12px;font-size:20px">Pilares financieros</h2>
   <div class="grid g3" id="pg">${h.pillars.map((p) => `<div class="card pad"><div style="display:flex;justify-content:space-between;align-items:flex-start"><div><h2>${p.title}</h2><div class="muted">${p.desc}</div></div>${ring(p.score, C[p.key])}</div>${p.subs.map((s) => `<div class="sub-card"><div style="display:flex;align-items:center;gap:10px"><span class="ico-sq">${icon(IC[s.key] || 'info')}</span><b style="font-size:16px">${s.title}</b><span class="pill-score" style="margin-left:auto;color:${col(s.score)}">${s.score} • ${s.label}</span></div><div style="margin-top:10px;font-size:13.5px">${s.question}</div><div class="slider"><i style="width:${s.score}%;background:${col(s.score)}"></i><b style="left:${s.score}%;border-color:${col(s.score)}"></b></div><div class="muted" style="font-size:12.5px">${esc(s.detail)}</div></div>`).join('')}</div>`).join('')}</div>`;
+  { const c = [...el.children]; splitTabs(el, 'health', [['Resumen', [c[1]]], ['Indicadores', [c[2], c[3], c[4]]], ['Pilares', [c[5], c[6]]]]); }
   if (innerWidth < 1000) { el.querySelector('#hg').style.gridTemplateColumns = '1fr'; el.querySelector('#pg').style.gridTemplateColumns = '1fr'; }
 }

@@ -1,4 +1,4 @@
-import { get, put, post, qs, esc, icon, money, toCents, toDollars, monthKey, monthLabel, addMonths, pct, toast, modal, fmtDate, empty } from '../core.js';
+import { get, put, post, qs, esc, icon, money, toCents, toDollars, monthKey, monthLabel, addMonths, pct, toast, modal, fmtDate, empty, splitTabs } from '../core.js';
 import { progress, donut } from '../charts.js';
 import { renderExtra } from './budget-extra.js';
 import { categoryDetail } from './budget-detail.js';
@@ -70,6 +70,7 @@ export async function render(el, { query }) {
     }));
     if (!detail && !el.querySelector('#bp')) { const pc = document.createElement('div'); pc.id = 'bp'; el.appendChild(pc); renderPaychecks(pc, month); }
     if (!detail && !el.querySelector('#bx')) { const ex = document.createElement('div'); ex.id = 'bx'; el.appendChild(ex); renderExtra(ex, draw); }
+    if (!detail) splitTabs(el, 'budget', [['Plan del mes', [el.querySelector('.plan')]], ['Por cheque', [el.querySelector('#bp')]], ['Análisis', [el.querySelector('#bx')]]]);
   };
   await draw();
 }
