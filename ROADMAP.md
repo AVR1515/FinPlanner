@@ -265,3 +265,7 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Conectar ya no crea cuentas a ciegas: paso «Vincular cuentas» (vincular con una cuenta existente, crear nueva o ignorar), con sugerencias por nombre.
 - Al vincular con historial importado (CSV/Quicken) los movimientos repetidos se enlazan y no se duplican; el saldo se ajusta al del banco.
 - Validación del token (solo https a simplefin.org), «Reconectar» con token nuevo, etiqueta del banco y nº de cuentas, servidor SimpleFIN simulado en las pruebas.
+
+## Hito 32 — Movimiento y gráficos avanzados
+- Capa de movimiento global (fx.js + CSS): entrada escalonada de páginas y tarjetas, barras que crecen, líneas que se dibujan, donas que se expanden, números que cuentan, cruz de lectura al pasar el cursor en gráficos de línea. Respeta «reducir movimiento».
+- Gráficos nuevos: treemap, cascada y Pareto (Análisis → Visual).

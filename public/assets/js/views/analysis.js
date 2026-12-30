@@ -1,5 +1,5 @@
 import { get, money, esc, icon, fmtDate, empty, loading, splitTabs } from '../core.js';
-import { barChart, lineChart } from '../charts.js';
+import { barChart, lineChart, treemap, waterfall, pareto, PALETTE } from '../charts.js';
 
 const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const DOW = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -37,12 +37,14 @@ function heatmap(heat) {
   return `<div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:${Math.min(W, 760)}px;max-height:200px">${g}</svg></div><div class="hm-leg"><span>Menos</span>${[0, 1, 2, 3, 4, 5].map((l) => `<i class="hm hm${l}"></i>`).join('')}<span>Más</span></div>`;
 }
 
+const GREY = new Set(['#94a3b8', '#64748b', '#9ca3af', '', null, undefined]);
+const colored = (cats) => cats.map((c, i) => ({ ...c, color: GREY.has(c.color) && c.name !== 'Otros' ? PALETTE[i % PALETTE.length] : c.color || '#94a3b8' }));
 export async function render(el) {
   let months = +(localStorage.fp_an_m || 6);
   const draw = async () => {
     el.innerHTML = `<div class="page-head"><div><h1>Análisis</h1><p>Patrones, anomalías y proyecciones calculados con tu historial.</p></div><div class="actions"><div class="tabs">${[3, 6, 12].map((m) => `<button data-m="${m}" class="${months === m ? 'active' : ''}">${m} meses</button>`).join('')}</div></div></div><div id="an">${loading()}</div>`;
     el.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { months = +b.dataset.m; localStorage.fp_an_m = months; draw(); }));
-    const d = await get('/analysis?months=' + months), box = el.querySelector('#an');
+    const d = await get('/analysis?months=' + months); d.flow.cats = colored(d.flow.cats); const box = el.querySelector('#an');
     if (!d.heat.some((h) => h[1] > 0)) { box.innerHTML = `<div class="card">${empty('activity', 'Aún no hay datos para analizar', 'Importa o registra transacciones y aquí verás patrones, recurrentes y anomalías.')}</div>`; return; }
     const p = d.pace, diff = p.projected - p.avg_total, rates = d.sav.filter((s) => s.rate !== null), avgRate = rates.length ? rates.slice(-6).reduce((s, r) => s + r.rate, 0) / Math.min(6, rates.length) : 0;
     box.innerHTML = `
@@ -70,8 +72,11 @@ export async function render(el) {
       <div class="grid g-main" style="margin-bottom:18px;align-items:start">
         <div class="card"><div class="card-head"><div><h2>Pagos recurrentes detectados</h2><div class="sub">Calculados con tu historial de transacciones</div></div></div>${d.subs.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Pago</th><th>Frecuencia</th><th class="r">Monto</th><th class="r">Al año</th><th class="hide-m">Próximo</th></tr></thead><tbody>${d.subs.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="cell-sub">${esc(s.category)} · ${s.count} cobros</div></td><td>${s.period}</td><td class="r num">${money(s.amount)} ${s.change > 3 ? `<span class="chip neg" title="Subió en el último cobro">▲ ${s.change}%</span>` : ''}</td><td class="r num"><b>${money(s.annual, { round: true })}</b></td><td class="hide-m sub">${fmtDate(s.next)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card-body sub">No se detectaron pagos recurrentes todavía.</div>'}</div>
         <div class="card"><div class="card-head"><div><h2>Comercios principales</h2><div class="sub">Últimos ${months} meses</div></div></div><div class="card-body">${d.merchants.map((m) => { const ch = m.prev > 0 ? ((m.total - m.prev) / m.prev) * 100 : null; return `<div class="list-item"><div class="grow"><b class="ellipsis">${esc(m.name)}</b><div class="cell-sub">${m.count} compras · promedio ${money(m.avg, { round: true })}</div></div><div style="text-align:right"><b class="num">${money(m.total, { round: true })}</b>${ch !== null && Math.abs(ch) >= 10 ? `<div class="cell-sub ${ch > 0 ? 'neg' : 'pos'}">${ch > 0 ? '▲' : '▼'} ${Math.abs(ch).toFixed(0)}%</div>` : ''}</div></div>`; }).join('')}</div></div>
-      </div>`;
-    const c = [...box.children]; splitTabs(box, 'analysis', [['Resumen', [c[0], c[1], c[2], c[3]]], ['Patrones', [c[4], c[5]]], ['Detalle', [c[6], c[7]]]]);
+      </div>
+      <div class="card" style="margin-bottom:18px"><div class="card-head"><div><h2>Mapa de gastos</h2><div class="sub">El tamaño de cada bloque es su peso en tu gasto · últimos ${months} meses</div></div></div><div class="card-body">${treemap({ items: d.flow.cats.map((c) => ({ name: c.name, value: c.amount, color: c.color })), height: 340 })}</div></div>
+      <div class="card" style="margin-bottom:18px"><div class="card-head"><div><h2>Cascada del periodo</h2><div class="sub">Ingresos menos cada categoría principal hasta llegar a lo que ahorraste</div></div></div><div class="card-body">${(() => { const top = d.flow.cats.slice(0, 7), other = d.flow.cats.slice(7).reduce((s, c) => s + c.amount, 0); return waterfall({ steps: [{ label: 'Ingresos', value: d.flow.income, kind: 'total', color: '#6366f1' }, ...top.map((c) => ({ label: c.name, value: -c.amount, kind: 'delta', color: c.color })), ...(other > 0 ? [{ label: 'Otras', value: -other, kind: 'delta', color: '#94a3b8' }] : []), { label: 'Ahorro', value: d.flow.saved, kind: 'total', color: d.flow.saved >= 0 ? '#16a34a' : '#e11d48' }] }); })()}</div></div>
+      ${(() => { const pr = pareto({ items: d.flow.cats.map((c) => ({ name: c.name, value: c.amount, color: c.color })) }); return pr ? `<div class="card" style="margin-bottom:18px"><div class="card-head"><div><h2>Dónde se concentra el gasto (Pareto)</h2><div class="sub">${pr.n80} de ${pr.total} categorías explican el 80% de tu gasto: ahí está tu mayor oportunidad de ahorro</div></div></div><div class="card-body">${pr.svg}</div></div>` : ''; })()}`;
+    const c = [...box.children]; splitTabs(box, 'analysis', [['Resumen', [c[0], c[1], c[2], c[3]]], ['Patrones', [c[4], c[5]]], ['Detalle', [c[6], c[7]]], ['Visual', [c[8], c[9], c[10]]]]);
   };
   await draw();
 }

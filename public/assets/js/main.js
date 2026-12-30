@@ -2,6 +2,7 @@ import { openQuick } from './quick.js';
 import { loginWithPasskey, passkeysSupported } from './passkeys.js';
 import { modal, state, get, post, $, $$, esc, icon, refreshState, applyTheme, toast, loading, api } from './core.js';
 import { openTxForm } from './views/txform.js';
+import { initFx } from './fx.js';
 
 const NAV = [
   ['dashboard', 'Dashboard', 'layout-dashboard'], ['transactions', 'Transacciones', 'arrow-left-right'], ['accounts', 'Cuentas', 'landmark'], ['networth', 'Patrimonio', 'trending-up'],
@@ -123,5 +124,5 @@ async function route() {
     window.scrollTo(0, 0);
   } catch (e) { console.error(e); el.innerHTML = `<div class="empty">${icon('alert-triangle')}<h3>No se pudo cargar</h3><p>${esc(e.message)}</p></div>`; }
 }
-window.fpReload = route;
+window.fpReload = route; initFx();
 boot().catch((e) => { $('#root').innerHTML = `<div class="empty"><h3>Error de conexión</h3><p>${esc(e.message)}</p></div>`; });
