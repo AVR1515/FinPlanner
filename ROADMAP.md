@@ -237,3 +237,9 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Fusión de duplicados (Transacciones → Duplicados): detecta misma cuenta/monto con fechas a ±1 día y comercio parecido; conserva una, copia categoría/nota/etiquetas y mueve adjuntos; opción «No son duplicados» (`GET /duplicates`, `POST /duplicates/merge|dismiss`).
 - Entrada rápida en texto libre (botón «Rápida» o tecla Q): interpreta monto, fecha, cuenta, tipo y sugiere categoría por historial.
 - Presupuesto por cheque (Plan de gastos): reparte facturas, metas y gasto planificado entre tus ingresos recurrentes del mes.
+
+## Hito 26 — Pantallas en pestañas + Fase 3: análisis y reportes
+- Pantallas largas divididas en pestañas (`splitTabs`): Plan de gastos, Patrimonio, Cuentas, Salud financiera y Análisis; recuerdan la pestaña elegida.
+- Resumen anual (Informes → Resumen anual): meses, comparación con el año anterior, categorías, comercios, mayores gastos, cambio de patrimonio (`GET /reports-annual`).
+- Suscripciones (Facturas e ingresos → Suscripciones): detección automática de cargos repetidos, aumentos de precio, canceladas y pagos fijos (`GET /subscriptions`).
+- Etiquetas fiscales por transacción + informe «Impuestos por etiquetas» con exportación CSV (`GET /tax/summary`).

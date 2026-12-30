@@ -218,6 +218,50 @@ $r->post('/duplicates/merge', function () {
     Finance::snapshot($u); return ['removed' => $n];
 });
 $r->post('/duplicates/dismiss', function () { $u = uid(); $k = substr(preg_replace('/[^0-9\-]/', '', (string)(body()['key'] ?? '')), 0, 120); if ($k !== '') insert('dup_dismissed', ['user_id' => $u, 'dkey' => $k]); return ['ok' => true]; });
+if (!defined('TAX_TAGS')) define('TAX_TAGS', ['taxable_income' => 'Ingreso gravable', 'business' => 'Gasto de negocio', 'medical' => 'Salud y médicos', 'charity' => 'Donaciones', 'education' => 'Educación', 'mortgage' => 'Hipoteca y propiedad', 'childcare' => 'Cuidado de hijos', 'other' => 'Otra deducción']);
+$r->get('/tax/summary', function () {
+    $u = uid(); $y = (int)($_GET['year'] ?? date('Y') - 1); $from = "$y-01-01"; $to = "$y-12-31";
+    $rows = all('SELECT t.id, t.date, t.payee, t.amount, t.tax_tag, t.memo, a.name account_name, c.name category_name FROM transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories c ON c.id=t.category_id WHERE t.user_id=? AND t.tax_tag IS NOT NULL AND t.tax_tag<>\'\' AND t.date>=? AND t.date<=? ORDER BY t.tax_tag, t.date', [$u, $from, $to]);
+    $tot = []; foreach ($rows as &$x) { $x['id'] = (int)$x['id']; $x['amount'] = (int)$x['amount']; $k = $x['tax_tag']; $tot[$k] ??= ['tag' => $k, 'label' => TAX_TAGS[$k] ?? $k, 'total' => 0, 'count' => 0]; $tot[$k]['total'] += $x['amount']; $tot[$k]['count']++; } unset($x);
+    $ded = 0; $inc = 0; foreach ($tot as $k => $t2) { if ($k === 'taxable_income') $inc += $t2['total']; else $ded += abs($t2['total']); }
+    return ['year' => $y, 'tags' => array_map(fn($k, $v) => ['key' => $k, 'label' => $v], array_keys(TAX_TAGS), TAX_TAGS), 'totals' => array_values($tot), 'rows' => $rows, 'income' => $inc, 'deductions' => $ded];
+});
+$r->get('/reports-annual', function () {
+    $u = uid(); $y = (int)($_GET['year'] ?? date('Y')); $cats = Reports::categoryTree($u); $flat = Reports::flatSql();
+    $yr = function (int $yy) use ($u, $flat, $cats) {
+        $f = "$yy-01-01"; $t = "$yy-12-31"; $m = array_fill(1, 12, ['income' => 0, 'expense' => 0]);
+        foreach (all("SELECT substr(date,6,2) mm, SUM(CASE WHEN amount>0 THEN amount ELSE 0 END) i, SUM(CASE WHEN amount<0 THEN -amount ELSE 0 END) e FROM ($flat) f WHERE date>=? AND date<=? GROUP BY substr(date,6,2)", [$u, $f, $t]) as $x) $m[(int)$x['mm']] = ['income' => (int)$x['i'], 'expense' => (int)$x['e']];
+        $roots = []; foreach (all("SELECT cat, SUM(-amount) a FROM ($flat) f WHERE date>=? AND date<=? AND amount<0 GROUP BY cat", [$u, $f, $t]) as $x) { $rt = Reports::rootOf($cats, $x['cat'] ? (int)$x['cat'] : null) ?? 0; $roots[$rt] = ($roots[$rt] ?? 0) + (int)$x['a']; }
+        return ['months' => array_values($m), 'roots' => $roots, 'income' => array_sum(array_column($m, 'income')), 'expense' => array_sum(array_column($m, 'expense'))];
+    };
+    $cur = $yr($y); $prev = $yr($y - 1); $catRows = []; arsort($cur['roots']);
+    foreach (array_slice($cur['roots'], 0, 12, true) as $id => $v) $catRows[] = ['category_id' => $id, 'name' => $id ? ($cats[$id]['name'] ?? 'Otros') : 'Sin categoría', 'amount' => $v, 'prev' => $prev['roots'][$id] ?? 0];
+    $payees = array_map(fn($x) => ['payee' => $x['payee'], 'amount' => (int)$x['a'], 'count' => (int)$x['n']], all("SELECT payee, SUM(-amount) a, COUNT(*) n FROM ($flat) f WHERE date>=? AND date<=? AND amount<0 AND payee IS NOT NULL AND payee<>'' GROUP BY payee ORDER BY a DESC LIMIT 10", [$u, "$y-01-01", "$y-12-31"]));
+    $big = array_map(fn($x) => ['date' => $x['date'], 'payee' => $x['payee'], 'amount' => (int)$x['a']], all("SELECT date, payee, -amount a FROM ($flat) f WHERE date>=? AND date<=? AND amount<0 ORDER BY amount LIMIT 6", [$u, "$y-01-01", "$y-12-31"]));
+    $ser = Finance::networthSeries($u); $nwAt = function (string $d) use ($ser) { $v = null; foreach ($ser as $p) { if ($p['date'] <= $d) $v = (int)$p['assets'] - (int)$p['liabilities']; else break; } return $v; };
+    $years = array_map('intval', array_column(all("SELECT DISTINCT substr(date,1,4) y FROM transactions WHERE user_id=? ORDER BY y DESC", [$u]), 'y'));
+    return ['year' => $y, 'years' => $years, 'months' => $cur['months'], 'income' => $cur['income'], 'expense' => $cur['expense'], 'prev' => ['income' => $prev['income'], 'expense' => $prev['expense']], 'categories' => $catRows, 'payees' => $payees, 'biggest' => $big, 'networth_start' => $nwAt(($y - 1) . '-12-31'), 'networth_end' => $nwAt(min("$y-12-31", date('Y-m-d')))];
+});
+$r->get('/subscriptions', function () {
+    $u = uid(); $since = date('Y-m-d', strtotime('-16 months')); $today = date('Y-m-d');
+    $rows = all('SELECT t.date, t.amount, t.payee, c.name cat FROM transactions t LEFT JOIN categories c ON c.id=t.category_id WHERE t.user_id=? AND t.transfer_id IS NULL AND t.excluded=0 AND t.amount<0 AND t.date>=? AND t.payee IS NOT NULL AND t.payee<>\'\' ORDER BY t.date', [$u, $since]);
+    $norm = fn($x) => substr(preg_replace('/[^a-z0-9]+/', '', strtolower((string)$x)), 0, 14); $g = []; foreach ($rows as $x) $g[$norm($x['payee'])][] = $x;
+    $rec = all('SELECT name, kind FROM recurring WHERE user_id=? AND active=1', [$u]); $recKeys = []; foreach ($rec as $x) $recKeys[$norm($x['name'])] = $x['kind'];
+    $med = function (array $a) { sort($a); $n = count($a); return $n ? ($n % 2 ? $a[intdiv($n, 2)] : ($a[$n / 2 - 1] + $a[$n / 2]) / 2) : 0; };
+    $out = [];
+    foreach ($g as $key => $list) {
+        if ($key === '' || count($list) < 3) { if (!($key !== '' && count($list) === 2)) continue; }
+        $am = array_map(fn($x) => abs((int)$x['amount']), $list); $mA = $med($am); if ($mA <= 0) continue;
+        $stable = count(array_filter($am, fn($a) => abs($a - $mA) <= 0.15 * $mA)); if ($stable / count($am) < 0.6) continue;
+        $dates = array_column($list, 'date'); $gaps = []; for ($i = 1; $i < count($dates); $i++) $gaps[] = (strtotime($dates[$i]) - strtotime($dates[$i - 1])) / 86400; $g50 = $med($gaps);
+        if ($g50 >= 25 && $g50 <= 35) { $cad = 'monthly'; $per = 12; $int = 31; } elseif ($g50 >= 80 && $g50 <= 100) { $cad = 'quarterly'; $per = 4; $int = 91; } elseif ($g50 >= 350 && $g50 <= 380) { $cad = 'yearly'; $per = 1; $int = 365; } elseif ($g50 >= 6 && $g50 <= 8 && count($list) >= 6) { $cad = 'weekly'; $per = 52; $int = 7; } else continue;
+        if ($cad === 'monthly' && count($list) < 3) continue; if ($cad === 'monthly' && count(array_unique(array_map(fn($d) => substr($d, 0, 7), $dates))) < 3) continue;
+        $last = end($list); $lastD = $last['date']; $days = (strtotime($today) - strtotime($lastD)) / 86400; $recent = array_slice($am, -3); $first3 = $recent[0]; $lastAmt = abs((int)$last['amount']);
+        $out[] = ['key' => $key, 'payee' => $last['payee'], 'cadence' => $cad, 'amount' => (int)$mA, 'last_amount' => $lastAmt, 'annual' => (int)($mA * $per), 'last_date' => $lastD, 'next_date' => date('Y-m-d', strtotime($lastD . " +$int days")), 'charges' => count($list), 'first_date' => $dates[0], 'status' => $days <= $int * 1.6 ? 'active' : 'lapsed', 'price_change' => $first3 > 0 ? round(($lastAmt - $first3) / $first3 * 100, 1) : 0, 'tracked' => isset($recKeys[$key]), 'category' => $last['cat'], 'history' => array_slice($am, -12)];
+    }
+    usort($out, fn($a, $b) => $b['annual'] <=> $a['annual']); $act = array_filter($out, fn($x) => $x['status'] === 'active');
+    return ['items' => $out, 'monthly_total' => (int)round(array_sum(array_column($act, 'annual')) / 12), 'annual_total' => array_sum(array_column($act, 'annual')), 'count_active' => count($act)];
+});
 $r->get('/transactions/insights', function () {
     $u = uid(); $f = $_GET; $f['limit'] = 500; $mon = []; $pay = []; $cat = []; $big = []; $dup = []; $n = 0; $exp = 0; $inc = 0; $ne = 0; $dows = array_fill(0, 7, 0);
     for ($off = 0; $off < 20000; $off += 500) {
@@ -260,7 +304,7 @@ $r->post('/transactions', function () {
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($b['date'] ?? ''))) throw new ApiError('Fecha inválida');
     $amount = (int)($b['amount'] ?? 0); $splits = $b['splits'] ?? []; $cat = !empty($b['category_id']) ? (int)$b['category_id'] : null; $payee = trim((string)($b['payee'] ?? '')); $tags = trim((string)($b['tags'] ?? ''), ', ');
     if (empty($b['transfer_account_id']) && !$splits && empty($b['no_rules'])) [$payee, $cat, $tags] = Finance::applyRules($u, $payee, $cat, $tags);
-    $row = ['user_id' => $u, 'account_id' => $acct, 'date' => $b['date'], 'amount' => $amount, 'payee' => $payee, 'original_payee' => $b['payee'] ?? null, 'category_id' => $splits ? null : $cat, 'memo' => $b['memo'] ?? null, 'check_no' => $b['check_no'] ?? null, 'status' => $b['status'] ?? 'cleared', 'is_split' => $splits ? 1 : 0, 'tags' => $tags ?: null, 'created_at' => now()];
+    $row = ['user_id' => $u, 'account_id' => $acct, 'date' => $b['date'], 'amount' => $amount, 'payee' => $payee, 'original_payee' => $b['payee'] ?? null, 'category_id' => $splits ? null : $cat, 'memo' => $b['memo'] ?? null, 'check_no' => $b['check_no'] ?? null, 'status' => $b['status'] ?? 'cleared', 'is_split' => $splits ? 1 : 0, 'tags' => $tags ?: null, 'tax_tag' => !empty($b['tax_tag']) ? substr((string)$b['tax_tag'], 0, 30) : null, 'created_at' => now()];
     $id = insert('transactions', $row); if ($splits) saveSplits($id, $splits);
     if (!empty($b['transfer_account_id'])) {
         $ta = (int)$b['transfer_account_id']; if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$ta, $u])) throw new ApiError('Cuenta destino inválida');
@@ -273,7 +317,7 @@ $r->post('/transactions', function () {
 $r->put('/transactions/{id}', function ($p) {
     $u = uid(); $b = body(); $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$t) throw new ApiError('No encontrada', 404);
     $d = [];
-    foreach (['account_id' => 'i', 'date' => 's', 'amount' => 'i', 'payee' => 's', 'memo' => 's', 'check_no' => 's', 'status' => 's', 'tags' => 's', 'reviewed' => 'i', 'excluded' => 'i', 'flagged' => 'i'] as $k => $ty) if (array_key_exists($k, $b)) $d[$k] = $ty === 'i' ? (int)$b[$k] : ($b[$k] === '' ? null : $b[$k]);
+    foreach (['account_id' => 'i', 'date' => 's', 'amount' => 'i', 'payee' => 's', 'memo' => 's', 'check_no' => 's', 'status' => 's', 'tags' => 's', 'reviewed' => 'i', 'excluded' => 'i', 'flagged' => 'i', 'tax_tag' => 's'] as $k => $ty) if (array_key_exists($k, $b)) $d[$k] = $ty === 'i' ? (int)$b[$k] : ($b[$k] === '' ? null : $b[$k]);
     if (array_key_exists('category_id', $b)) $d['category_id'] = $b['category_id'] ? (int)$b['category_id'] : null;
     if (isset($b['splits'])) { $d['is_split'] = $b['splits'] ? 1 : 0; if ($b['splits']) $d['category_id'] = null; saveSplits((int)$t['id'], $b['splits']); }
     if ($d) q('UPDATE transactions SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($d))) . ' WHERE id=?', [...array_values($d), $t['id']]);

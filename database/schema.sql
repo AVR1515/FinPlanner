@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   reviewed INTEGER NOT NULL DEFAULT 1,
   excluded INTEGER NOT NULL DEFAULT 0,
   flagged INTEGER NOT NULL DEFAULT 0,
+  tax_tag VARCHAR(30),
   created_at VARCHAR(25) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS goal_contrib (

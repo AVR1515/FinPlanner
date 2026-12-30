@@ -101,6 +101,13 @@ t('duplicados: detecta, fusiona y copia la nota al conservado', $grp !== null &&
 [, $dC] = call('POST', '/transactions', ['account_id' => $chk['id'], 'date' => date('Y-m-d'), 'amount' => -7777, 'payee' => 'Igual Real']); call('POST', '/transactions', ['account_id' => $chk['id'], 'date' => date('Y-m-d'), 'amount' => -7777, 'payee' => 'Igual Real']);
 [, $d2] = call('GET', '/duplicates'); $g2 = null; foreach ($d2['groups'] as $g) if (in_array($dC['id'], array_column($g['rows'], 'id'))) $g2 = $g; call('POST', '/duplicates/dismiss', ['key' => $g2['key']]); [, $d3] = call('GET', '/duplicates');
 t('duplicados: descartar un grupo lo oculta', $g2 !== null && $d3['count'] === $d2['count'] - 1);
+$yy = (int)date('Y') - 1; $taxIds = [];
+[, $tx1] = call('POST', '/transactions', ['account_id' => $chk['id'], 'date' => "$yy-03-10", 'amount' => -25000, 'payee' => 'Clínica Prueba', 'tax_tag' => 'medical']); [, $tx2] = call('POST', '/transactions', ['account_id' => $chk['id'], 'date' => "$yy-05-02", 'amount' => 500000, 'payee' => 'Cliente Freelance']); call('PUT', '/transactions/' . $tx2['id'], ['tax_tag' => 'taxable_income']);
+[, $tx] = call('GET', '/tax/summary?year=' . $yy); t('impuestos: etiquetas fiscales por año con totales', $tx['deductions'] === 25000 && $tx['income'] === 500000 && count($tx['rows']) === 2, json_encode([$tx['deductions'], $tx['income']]));
+for ($i = 0; $i < 5; $i++) call('POST', '/transactions', ['account_id' => $chk['id'], 'date' => date('Y-m-d', strtotime("-$i month -3 days")), 'amount' => -1599, 'payee' => 'Streamfake Plus', 'no_rules' => 1]);
+[, $sb] = call('GET', '/subscriptions'); $sf = null; foreach ($sb['items'] as $x) if ($x['key'] === 'streamfakeplus') $sf = $x;
+t('suscripciones: detecta cargo mensual estable', $sf !== null && $sf['cadence'] === 'monthly' && $sf['amount'] === 1599 && $sf['annual'] === 1599 * 12 && $sf['status'] === 'active', json_encode($sf));
+[, $an] = call('GET', '/reports-annual?year=' . $yy); t('resumen anual: 12 meses, totales y años', count($an['months']) === 12 && $an['income'] >= 500000 && in_array($yy, $an['years']), json_encode([$an['income'], $an['years']]));
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);

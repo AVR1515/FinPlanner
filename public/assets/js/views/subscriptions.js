@@ -1,0 +1,22 @@
+import { get, money, esc, fmtDate } from '../core.js';
+import { barChart } from '../charts.js';
+
+const CAD = { monthly: 'Mensual', quarterly: 'Trimestral', yearly: 'Anual', weekly: 'Semanal' };
+
+/** Suscripciones detectadas automáticamente en tu historial (cargos repetidos y estables). */
+export async function renderSubscriptions(host) {
+  host.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  const d = await get('/subscriptions'), M = (v) => money(v), ig = new Set(JSON.parse(localStorage.fp_sub_ign || '[]')); let view = 'active'; const fixed = (x) => /mortgage|rent|loan|insurance|hipoteca|alquiler|pr[eé]stamo|seguro|tax/i.test(x.category || '') || /mtg|mortgage|loan/i.test(x.payee);
+  const draw = () => {
+    const act = d.items.filter((x) => x.status === 'active' && !ig.has(x.key) && !fixed(x)), fix = d.items.filter((x) => x.status === 'active' && !ig.has(x.key) && fixed(x)), lap = d.items.filter((x) => x.status === 'lapsed' && !ig.has(x.key)), hid = d.items.filter((x) => ig.has(x.key)), list = view === 'active' ? act : view === 'fixed' ? fix : view === 'lapsed' ? lap : hid;
+    const tot = act.reduce((s, x) => s + x.annual, 0), ups = act.filter((x) => x.price_change >= 5), top = act.slice(0, 8), up30 = act.filter((x) => x.next_date >= new Date().toISOString().slice(0, 10) && x.next_date <= new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10));
+    const kpi = (l, v, s, c = '') => `<div class="card stat pad"><div class="label">${l}</div><div class="value num ${c}">${v}</div><div class="delta">${s}</div></div>`;
+    host.innerHTML = `<div class="grid g4" style="margin-bottom:14px">${kpi('Costo mensual', money(Math.round(tot / 12), { round: true }), act.length + ' suscripciones activas')}${kpi('Costo anual', money(tot, { round: true }), 'si todo sigue igual')}${kpi('Próximos 30 días', money(up30.reduce((s, x) => s + x.amount, 0), { round: true }), up30.length + ' cobros')}${kpi('Subieron de precio', String(ups.length), ups.length ? 'revisa si siguen valiendo la pena' : 'sin cambios recientes', ups.length ? 'neg' : 'pos')}</div>
+    ${top.length ? `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Las que más cuestan al año</h2><div class="sub">Detectadas con tus transacciones: mismo comercio, monto estable y cadencia regular</div></div></div><div class="card-body">${barChart({ labels: top.map((x) => x.payee.slice(0, 12)), series: [{ name: 'Anual', color: '#6366f1', values: top.map((x) => x.annual) }], height: 220, width: 900 })}</div></div>` : ''}
+    <div class="card"><div class="card-head"><div class="tabs" style="margin:0">${[['active', `Activas (${act.length})`], ['fixed', `Pagos fijos (${fix.length})`], ['lapsed', `Posiblemente canceladas (${lap.length})`], ['hidden', `Ocultas (${hid.length})`]].map(([k, l]) => `<button data-v="${k}" class="${view === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="table-wrap"><table class="t"><thead><tr><th>Comercio</th><th>Cadencia</th><th class="r">Monto</th><th class="r">Al año</th><th>Último cobro</th><th>Próximo</th><th></th></tr></thead><tbody>${list.map((x) => `<tr><td><b>${esc(x.payee)}</b>${x.tracked ? ' <span class="chip">En tus series</span>' : ''}${x.price_change >= 5 ? ` <span class="chip neg">▲ ${x.price_change}%</span>` : x.price_change <= -5 ? ` <span class="chip pos">▼ ${Math.abs(x.price_change)}%</span>` : ''}<div class="cell-sub">${esc(x.category || 'Sin categoría')} · ${x.charges} cobros desde ${fmtDate(x.first_date, { month: 'short', year: 'numeric' })}</div></td><td>${CAD[x.cadence]}</td><td class="r num">${M(x.last_amount)}</td><td class="r num"><b>${money(x.annual, { round: true })}</b></td><td class="num">${fmtDate(x.last_date, { month: 'short', day: 'numeric' })}</td><td class="num">${x.status === 'active' ? fmtDate(x.next_date, { month: 'short', day: 'numeric' }) : '—'}</td><td class="r"><button class="btn sm" data-ig="${x.key}">${view === 'hidden' ? 'Mostrar' : 'No es suscripción'}</button></td></tr>`).join('') || '<tr><td colspan="7" class="sub" style="padding:18px">No hay elementos en esta lista.</td></tr>'}</tbody></table></div></div>`;
+    host.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { view = b.dataset.v; draw(); }));
+    host.querySelectorAll('[data-ig]').forEach((b) => (b.onclick = () => { ig.has(b.dataset.ig) ? ig.delete(b.dataset.ig) : ig.add(b.dataset.ig); localStorage.fp_sub_ign = JSON.stringify([...ig]); draw(); }));
+  };
+  draw();
+}

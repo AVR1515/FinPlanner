@@ -3,11 +3,12 @@ import { get, post, put, del, state, esc, icon, money, moneyCls, toCents, toDoll
 const FREQ = { weekly: 'Semanal', biweekly: 'Quincenal (14 días)', semimonthly: 'Dos veces al mes', monthly: 'Mensual', quarterly: 'Trimestral', yearly: 'Anual' };
 import { lineChart } from '../charts.js';
 import { renderForecast } from './forecast.js';
+import { renderSubscriptions } from './subscriptions.js';
 const KIND = { bill: 'Factura', subscription: 'Suscripción', income: 'Ingreso', transfer: 'Transferencia' };
 const MULT = { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12, quarterly: 4, yearly: 1 };
 const FREQ_S = { weekly: 'Cada semana', biweekly: 'Cada 14 días', semimonthly: 'Dos veces al mes', monthly: 'Cada mes', quarterly: 'Cada trimestre', yearly: 'Cada año' };
 const SUBS = [['all', 'Todas activas'], ['bill', 'Facturas'], ['subscription', 'Suscripciones'], ['income', 'Ingresos'], ['transfer', 'Transferencias'], ['canceled', 'Canceladas'], ['suggested', 'Sugeridas']];
-const TABS = [['overview', 'Resumen'], ['forecast', 'Pronóstico'], ['cashflow', 'Flujo de efectivo'], ['series', 'Todas las series'], ['refunds', 'Reembolsos']];
+const TABS = [['overview', 'Resumen'], ['forecast', 'Pronóstico'], ['subs', 'Suscripciones'], ['cashflow', 'Flujo de efectivo'], ['series', 'Todas las series'], ['refunds', 'Reembolsos']];
 const dayDiff = (d) => Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5);
 const when = (d) => { const n = dayDiff(d); return n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : n > 1 && n <= 14 ? `En ${n} días` : fmtDate(d); };
 const dots = (el, items) => { el.querySelectorAll('[data-dots]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); document.querySelector('.fp-menu.row-menu')?.remove(); const it = items(b.dataset.dots); const m = document.createElement('div'); m.className = 'fp-menu row-menu'; const r = b.getBoundingClientRect(); m.style.cssText = `position:fixed;top:${r.bottom + 4}px;left:${Math.max(8, r.right - 190)}px;min-width:190px;z-index:60`; m.innerHTML = it.map(([l, fn], i) => `<button data-i="${i}">${l}</button>`).join(''); document.body.appendChild(m); m.onclick = (ev) => { const i = ev.target.closest('[data-i]'); if (i) { m.remove(); it[i.dataset.i][1](); } }; setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true })); }));
@@ -34,6 +35,8 @@ export async function render(el, { sub, query }) {
         return `<div class="card pad"><div class="actions" style="justify-content:center;margin-bottom:14px"><button class="btn icon-only" id="cprev">${icon('chevron-left')}</button><b style="min-width:150px;text-align:center" class="cap">${calMonth.toLocaleDateString('es-US', { month: 'long', year: 'numeric' })}</b><button class="btn icon-only" id="cnext">${icon('chevron-right')}</button></div><div class="cal">${cells}</div></div>`; };
       body = ctl + (view === 'cal' ? cal() : `<div class="grid g-main" style="align-items:start"><div class="card"><div class="card-head"><div><h2>Recordatorios</h2><div class="muted">${fmtDate(td)} – ${fmtDate(endIso(days))}</div></div></div><div class="card-body" style="padding-top:0">${next.length ? `<div class="muted" style="font-weight:650;letter-spacing:.06em;margin:6px 0">PRÓXIMOS</div>` + next.map((u) => rowU(u)).join('') : empty('calendar-clock', 'Nada próximo', 'No hay pagos ni ingresos en este periodo.')}</div></div>
         <div class="card"><div class="card-head"><h2>Vencidas</h2><span class="muted">${past.length} elementos</span></div><div class="card-body" style="padding-top:0">${past.length ? past.map((u) => rowU(u, true)).join('') : '<p class="muted">Todo al día 🎉</p>'}</div></div></div>`);
+    } else if (tab === 'subs') {
+      body = '<div id="sb"></div>';
     } else if (tab === 'forecast') {
       body = '<div id="fc"></div>';
     } else if (tab === 'cashflow') {
@@ -57,6 +60,7 @@ export async function render(el, { sub, query }) {
       body = `<div class="card">${refunds.length ? `<div class="card-body">${refunds.map((r) => `<div class="list-item" style="gap:12px"><div style="width:38px;height:38px;border-radius:10px;background:var(--surface-3);display:grid;place-items:center">${icon('wallet')}</div><div class="grow"><b>${esc(r.name)}</b><div class="cell-sub">${r.expected_date ? 'Esperado ' + fmtDate(r.expected_date) : 'Sin fecha'}${r.account_id ? ' · ' + esc(an(r.account_id)) : ''}</div></div><span class="chip ${r.status === 'received' ? 'pos' : ''}">${r.status === 'received' ? 'Recibido' : 'En espera'}</span><b class="num">${money(r.amount)}</b><button class="btn ghost icon-only sm" data-dots="r${r.id}">${icon('more-vertical', 'sm')}</button></div>`).join('')}</div>` : `<div class="card-body" style="text-align:center;padding:50px 10px"><svg width="90" height="80" viewBox="0 0 90 80" fill="none"><rect x="14" y="26" width="58" height="38" rx="8" fill="#a78bfa"/><rect x="22" y="14" width="30" height="22" rx="4" fill="#67e8f9" transform="rotate(-12 22 14)"/><path d="M60 14c8-4 16 0 18 8" stroke="#6366f1" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 5"/></svg><h2 style="margin:12px 0 6px">Sigue un reembolso</h2><p class="sub" style="margin-bottom:14px">¿Esperas el dinero de una devolución? Síguelo aquí.</p><button class="btn primary" id="newref2">Seguir un reembolso</button></div>`}</div>`;
     }
     el.innerHTML = head + body;
+    if (tab === 'subs') renderSubscriptions(el.querySelector('#sb'));
     if (tab === 'forecast') renderForecast(el.querySelector('#fc'));
     const go = (fn) => (e) => fn(e);
     el.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { tab = b.dataset.t; history.replaceState(null, '', '#/bills/' + tab); draw(); }));
