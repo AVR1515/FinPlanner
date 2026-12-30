@@ -168,9 +168,9 @@ class Finance {
         foreach ($pts as $t) {
             $ds = date('Y-m-d', $t); while ($i < $n && $rows[$i]['date'] <= $ds) { if (isset($run[$rows[$i]['account_id']])) $run[$rows[$i]['account_id']] += (int)$rows[$i]['s']; $i++; }
             $invV = 0; foreach ($invDates as $idt) { if ($idt > $ds) break; $invV = $inv[$idt]; }
-            $a = 0; $l = 0; foreach ($accts as $x) { $b = $run[$x['id']]; if ($x['is_asset']) $a += $b; else $l += -$b; }
-            if ($holdNow) { $a += $invV; }
-            $out[] = ['date' => $ds, 'assets' => $a, 'liabilities' => $l];
+            $a = 0; $l = 0; $parts = []; foreach ($accts as $x) { $b = $run[$x['id']]; if ($x['is_asset']) { $a += $b; } else { $l += -$b; $b = -$b; } $parts[$x['type']] = ($parts[$x['type']] ?? 0) + $b; }
+            if ($holdNow) { $a += $invV; $parts['investment'] = ($parts['investment'] ?? 0) + $invV; }
+            $out[] = ['date' => $ds, 'assets' => $a, 'liabilities' => $l, 'parts' => $parts];
         }
         return $out;
     }

@@ -73,3 +73,15 @@ export function scoreGauge({ value, min = 300, max = 850, size = 220 }) {
   const px = cx + rad * Math.cos(a), py = cy - rad * Math.sin(a); const id = 'sg' + Math.random().toString(36).slice(2, 6);
   return `<svg viewBox="0 0 220 125" width="${size}"><defs><linearGradient id="${id}" x1="0" x2="1"><stop offset="0" stop-color="#ef4444"/><stop offset=".5" stop-color="#f59e0b"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><path d="M ${cx - rad} ${cy} A ${rad} ${rad} 0 0 1 ${cx + rad} ${cy}" fill="none" stroke="url(#${id})" stroke-width="10" stroke-linecap="round"/><circle cx="${px}" cy="${py}" r="7" fill="var(--text)" stroke="var(--surface)" stroke-width="3"/><text x="${cx}" y="${cy - 2}" text-anchor="middle" style="font-size:30px;font-weight:700;fill:var(--text)">${value}</text></svg>`;
 }
+
+/** Áreas apiladas (composición en el tiempo). Todas las series con valores ≥ 0. Pasar el cursor muestra el desglose de esa fecha. */
+export function stackedArea({ labels, series, height = 280, width = 1100, fmt = null }) {
+  const W = width, H = height, L = 56, R = 10, T = 12, B = 26, n = labels.length, iw = W - L - R, ih = H - T - B, id = 'sa' + Math.random().toString(36).slice(2, 7);
+  const totals = labels.map((_, i) => series.reduce((s, x) => s + (x.values[i] || 0), 0)), max = nice(Math.max(1, ...totals)), X = (i) => L + (n > 1 ? (iw * i) / (n - 1) : iw / 2), Y = (v) => T + ih - (v / max) * ih, f = fmt || short;
+  let g = ''; for (let i = 0; i <= 4; i++) { const v = (max * i) / 4, y = Y(v); g += `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 8}" y="${y + 4}" text-anchor="end">${f(v)}</text>`; }
+  const step = Math.max(1, Math.ceil(n / 8)); labels.forEach((lb, i) => { if (i % step === 0) g += `<text x="${X(i)}" y="${H - 8}" text-anchor="middle">${esc(lb)}</text>`; });
+  const base = new Array(n).fill(0);
+  series.forEach((s) => { const top = s.values.map((v, i) => base[i] + (v || 0)), up = top.map((v, i) => `${X(i).toFixed(1)} ${Y(v).toFixed(1)}`), dn = base.map((v, i) => `${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).reverse(); g += `<path d="M${up.join(' L')} L${dn.join(' L')} Z" fill="${s.color}" opacity=".85"/>`; top.forEach((v, i) => (base[i] = v)); });
+  const tips = labels.map((lb, i) => `<g class="sa-col"><rect x="${X(i) - iw / n / 2}" y="${T}" width="${iw / Math.max(1, n)}" height="${ih}" fill="transparent"><title>${esc(lb)}\n${series.filter((s) => (s.values[i] || 0) > 0).map((s) => s.name + ': ' + money(s.values[i])).join('\n')}\nTotal: ${money(totals[i])}</title></rect></g>`).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">${g}${tips}</svg>`;
+}

@@ -263,6 +263,18 @@ $r->get('/networth', function () {
     foreach ($bal as &$a) $a['change'] = (int)($ch[$a['id']] ?? 0); unset($a);
     return ['current' => Finance::networth($u), 'history' => Finance::networthSeries($u), 'accounts' => $bal];
 });
+$r->get('/budget/history', function () {
+    $u = uid(); $n = max(3, min(24, (int)($_GET['months'] ?? 12))); $out = []; $cats = Reports::categoryTree($u); $per = [];
+    for ($i = $n - 1; $i >= 0; $i--) {
+        $m = date('Y-m', strtotime(date('Y-m-01') . " -$i months")); $b = Reports::budgetFor($u, $m); $bt = 0; $bs = 0;
+        foreach ($b['categories'] as $c) { if ($c['budget'] > 0) { $bt += $c['budget']; $bs += $c['spent']; } $per[$c['category_id']]['name'] = $c['name']; $per[$c['category_id']]['color'] = $c['color']; $per[$c['category_id']]['budget'][] = $c['budget']; $per[$c['category_id']]['spent'][] = $c['spent']; }
+        $out[] = ['month' => $m, 'budget' => $bt, 'spent' => $bs, 'income' => $b['income_actual'], 'total_spent' => array_sum(array_column($b['categories'], 'spent'))];
+    }
+    $cat = []; foreach ($per as $id => $x) { $sp = $x['spent']; $last6 = array_slice($sp, -6); $avg = count($last6) ? (int)round(array_sum($last6) / count($last6)) : 0; $bud = end($x['budget']) ?: 0; if (!$bud && !$avg) continue;
+        $over = 0; foreach ($sp as $k => $v) if (($x['budget'][$k] ?? 0) > 0 && $v > $x['budget'][$k]) $over++;
+        $cat[] = ['id' => $id, 'name' => $x['name'], 'color' => $x['color'], 'budget' => $bud, 'avg6' => $avg, 'spent' => $sp, 'months_over' => $over, 'suggested' => (int)(ceil($avg * 1.05 / 500) * 500)]; }
+    usort($cat, fn($a, $b) => $b['avg6'] <=> $a['avg6']); return ['months' => $out, 'categories' => $cat];
+});
 $r->get('/analysis', fn() => Analysis::run(uid(), (int)($_GET['months'] ?? 6)));
 $r->post('/reports/run', fn() => Reports::run(uid(), body()));
 crud($r, '/spend-watch', 'spend_watch', ['name' => 's', 'config' => 's', 'color' => 's'], 'name', ['created' => true]);

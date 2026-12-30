@@ -210,3 +210,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 
 ## Hito 20 — Pegar cuentas desde Simplifi
 - Centro de migración, paso 2: se pega la lista de cuentas del panel de Simplifi (con secciones y saldos); FinPlanner deduce el tipo, crea las cuentas que faltan (inversiones, préstamos…), ajusta los saldos al centavo y ofrece cerrar las que ya no aparecen. Probado con la lista real: patrimonio $13,072.69.
+
+## Hito 21 — Analítica avanzada en Patrimonio y Plan de gastos
+- Patrimonio: cambio 1/3/12 meses, composición apilada de activos y deuda, activos vs. deuda, proyección a 12 meses con rango, mejores/peores meses e hitos.
+- Plan de gastos: cumplimiento del plan (12 meses), plan vs. real, ingresos vs. gasto, tabla por categoría con tendencia, estado y sugerencia aplicable (`GET /budget/history`).

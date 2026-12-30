@@ -1,5 +1,6 @@
 import { get, put, post, esc, icon, money, toCents, toDollars, monthKey, monthLabel, addMonths, pct, toast, modal, fmtDate, empty } from '../core.js';
 import { progress, donut } from '../charts.js';
+import { renderExtra } from './budget-extra.js';
 import { openTxForm } from './txform.js';
 
 const SECS = [['income', 'Ingresos', '+', '#22c55e'], ['bills', 'Facturas', '−', '#7c83ff'], ['planned', 'Gasto planificado', '−', '#22d3ee'], ['other', 'Otros gastos', '−', '#e879f9'], ['goals', 'Metas', '−', '#38bdf8']];
@@ -60,6 +61,7 @@ export async function render(el, { query }) {
       const m = modal({ title: 'Nueva meta: ' + x.dataset.g, body: `<label class="field"><span>Nombre</span><input class="input" id="gn" value="${esc(x.dataset.g)}"></label><label class="field"><span>Monto objetivo</span><input class="input num" id="gt" inputmode="decimal" placeholder="0.00"></label><label class="field"><span>Aporte mensual</span><input class="input num" id="gm" inputmode="decimal" placeholder="0.00"></label>`, foot: '<button class="btn" data-close>Cancelar</button><button class="btn primary" id="ok">Crear</button>' });
       m.$('#ok').onclick = async () => { try { await post('/goals', { name: m.$('#gn').value, kind: 'save', target: toCents(m.$('#gt').value), current: 0, monthly: toCents(m.$('#gm').value || '0') }); m.close(); toast('Meta creada'); draw(); } catch (e) { toast(e.message, 'error'); } };
     }));
+    if (!el.querySelector('#bx')) { const ex = document.createElement('div'); ex.id = 'bx'; el.appendChild(ex); renderExtra(ex, draw); }
   };
   await draw();
 }

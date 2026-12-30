@@ -1,5 +1,6 @@
 import { get, state, esc, icon, money, moneyCls, fmtDate, typeLabel, empty } from '../core.js';
 import { lineChart, PALETTE } from '../charts.js';
+import { renderExtra } from './networth-extra.js';
 
 const RANGES = [['1M', 'Mes'], ['3M', '3M'], ['6M', '6M'], ['1Y', '1A'], ['5Y', '5A'], ['QTD', 'Trim.'], ['YTD', 'Año'], ['ALL', 'Todo']];
 const fromOf = (r) => { const d = new Date(), iso = (x) => x.toISOString().slice(0, 10); const back = (m) => { const x = new Date(d); x.setMonth(x.getMonth() - m); return iso(x); };
@@ -37,6 +38,7 @@ export async function render(el) {
     el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { s.tab = b.dataset.tab; draw(); })); el.querySelectorAll('[data-pc]').forEach((b) => (b.onclick = () => { s.pct = b.dataset.pc === '1'; draw(); }));
     el.querySelectorAll('.nw-group .nw-group > .nw-row').forEach((r) => (r.onclick = () => { const k = r.dataset.t; r.parentElement.classList.toggle('closed'); s.closed.has(k) ? s.closed.delete(k) : s.closed.add(k); localStorage.setItem('fp_nw_closed', JSON.stringify([...s.closed])); }));
     if (innerWidth < 1000) el.querySelector('#nwg').style.gridTemplateColumns = '1fr';
+    const ex = document.createElement('div'); el.appendChild(ex); renderExtra(ex, d);
   };
   await draw();
 }
