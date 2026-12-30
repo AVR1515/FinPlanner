@@ -416,6 +416,50 @@ $r->post('/transactions/bulk', function () {
 });
 $r->get('/payees', fn() => array_column(all('SELECT payee, COUNT(*) c FROM transactions WHERE user_id=? AND payee IS NOT NULL AND payee<>\'\' GROUP BY payee ORDER BY c DESC LIMIT 300', [uid()]), 'payee'));
 $r->get('/tags', function () { $s = []; foreach (all('SELECT tags FROM transactions WHERE user_id=? AND tags IS NOT NULL', [uid()]) as $r) foreach (explode(',', $r['tags']) as $t) if ($t !== '') $s[$t] = ($s[$t] ?? 0) + 1; arsort($s); return array_map(fn($k, $v) => ['name' => $k, 'count' => $v], array_keys($s), $s); });
+/** Texto base de un beneficiario para reglas: minúsculas, sin números/referencias finales. */
+function ruleKey(string $payee): string { $k = strtolower(trim($payee)); $k = preg_replace('/[\s#*\-_\/]*(\d[\d\-\/\.]*)$/', '', $k); $k = preg_replace('/\s+/', ' ', $k); return trim($k); }
+function ruleMatches(array $rule, string $payee): bool { $p = strtolower($rule['pattern']); $s = strtolower($payee); return match ($rule['match_type']) { 'equals' => $s === $p, 'starts' => str_starts_with($s, $p), default => $p !== '' && str_contains($s, $p) }; }
+function ruleImpact(int $u, string $pattern, string $mt, ?int $cat): array {
+    $n = 0; $unc = 0; $diff = 0; $ids = [];
+    foreach (all('SELECT id, payee, category_id FROM transactions WHERE user_id=? AND transfer_id IS NULL AND is_split=0', [$u]) as $t) { if (!ruleMatches(['pattern' => $pattern, 'match_type' => $mt], (string)$t['payee'])) continue; $n++; if (!$t['category_id']) { $unc++; $ids[] = (int)$t['id']; } elseif ($cat && (int)$t['category_id'] !== $cat) $diff++; }
+    return ['matches' => $n, 'uncategorized' => $unc, 'different' => $diff, 'ids' => $ids];
+}
+$r->get('/rules/suggest', function () {
+    $u = uid(); $rules = all('SELECT * FROM rules WHERE user_id=?', [$u]); $g = [];
+    foreach (all("SELECT LOWER(TRIM(payee)) p, category_id, COUNT(*) c FROM transactions WHERE user_id=? AND transfer_id IS NULL AND is_split=0 AND payee IS NOT NULL AND payee<>'' GROUP BY LOWER(TRIM(payee)), category_id", [$u]) as $x) {
+        $k = ruleKey($x['p']); if (strlen($k) < 3) continue; $g[$k]['total'] = ($g[$k]['total'] ?? 0) + (int)$x['c'];
+        if ($x['category_id']) { $g[$k]['cats'][(int)$x['category_id']] = ($g[$k]['cats'][(int)$x['category_id']] ?? 0) + (int)$x['c']; $g[$k]['cat_total'] = ($g[$k]['cat_total'] ?? 0) + (int)$x['c']; } else $g[$k]['unc'] = ($g[$k]['unc'] ?? 0) + (int)$x['c'];
+    }
+    $cn = array_column(all('SELECT id, name FROM categories WHERE user_id=?', [$u]), 'name', 'id'); $out = [];
+    foreach ($g as $k => $v) {
+        if (empty($v['cats'])) continue; arsort($v['cats']); $best = array_key_first($v['cats']); $bc = $v['cats'][$best];
+        if ($bc < 3 || $bc / $v['cat_total'] < 0.9) continue;
+        foreach ($rules as $rl) if (ruleMatches($rl, $k)) continue 2;
+        $out[] = ['pattern' => $k, 'match_type' => 'contains', 'category_id' => $best, 'category_name' => $cn[$best] ?? '', 'count' => $v['total'], 'consistency' => (int)round($bc / $v['cat_total'] * 100), 'uncategorized' => (int)($v['unc'] ?? 0)];
+    }
+    usort($out, fn($a, $b) => [$b['uncategorized'] > 0, $b['count']] <=> [$a['uncategorized'] > 0, $a['count']]); return array_slice($out, 0, 40);
+});
+function ruleFromTx(array $t): array { $renamed = $t['original_payee'] && trim((string)$t['original_payee']) !== '' && trim((string)$t['original_payee']) !== trim((string)$t['payee']); return [ruleKey((string)($renamed ? $t['original_payee'] : $t['payee'])), $t['category_id'] ? (int)$t['category_id'] : null, $renamed ? trim((string)$t['payee']) : null]; }
+$r->get('/rules/preview', function () { $u = uid();
+    if (!empty($_GET['transaction_id'])) { $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [(int)$_GET['transaction_id'], $u]); if (!$t) throw new ApiError('Transacción no encontrada', 404); [$pat, $cat, $ren] = ruleFromTx($t);
+        if (strlen($pat) < 3 || (!$cat && !$ren) || $t['transfer_id'] || $t['is_split']) return ['offer' => false];
+        foreach (all('SELECT * FROM rules WHERE user_id=? ORDER BY id', [$u]) as $rl) if (ruleMatches($rl, $pat) && ((int)$rl['category_id'] === (int)$cat || !$cat) && ($rl['rename_to'] ?? null) == $ren) return ['offer' => false];
+        $i = ruleImpact($u, $pat, 'contains', $cat); unset($i['ids']); return $i + ['offer' => true, 'pattern' => $pat, 'category_id' => $cat, 'rename_to' => $ren]; } $i = ruleImpact($u, strtolower(trim((string)($_GET['pattern'] ?? ''))), in_array($_GET['match_type'] ?? '', ['equals', 'starts']) ? $_GET['match_type'] : 'contains', !empty($_GET['category_id']) ? (int)$_GET['category_id'] : null); unset($i['ids']); return $i; });
+/** Crea (o actualiza) una regla a partir de una transacción que el usuario corrigió a mano. */
+$r->post('/rules/from-tx', function () {
+    $u = uid(); $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [(int)inp('transaction_id'), $u]); if (!$t) throw new ApiError('Transacción no encontrada', 404);
+    [$pattern, $cat, $rename] = ruleFromTx($t); if (strlen($pattern) < 3) throw new ApiError('El beneficiario es muy corto para crear una regla'); if (!$cat && !$rename) throw new ApiError('La transacción no tiene categoría ni nombre que recordar');
+    $same = one('SELECT * FROM rules WHERE user_id=? AND LOWER(pattern)=? AND match_type=?', [$u, $pattern, 'contains']);
+    if ($same) { q('UPDATE rules SET category_id=?, rename_to=? WHERE id=?', [$cat, $rename, $same['id']]); $rid = (int)$same['id']; $upd = true; }
+    else { $rid = insert('rules', ['user_id' => $u, 'match_type' => 'contains', 'pattern' => $pattern, 'rename_to' => $rename, 'category_id' => $cat, 'tags' => null]); $upd = false; }
+    $shadow = null; foreach (all('SELECT * FROM rules WHERE user_id=? AND id<? ORDER BY id', [$u, $rid]) as $rl) if (ruleMatches($rl, $pattern)) { $shadow = $rl['pattern']; break; }
+    $applied = 0; $mode = (string)inp('apply'); // '' | 'uncategorized' | 'all'
+    if ($cat && in_array($mode, ['uncategorized', 'all'], true)) foreach (all('SELECT id, payee, category_id FROM transactions WHERE user_id=? AND transfer_id IS NULL AND is_split=0', [$u]) as $x) {
+        if (!ruleMatches(['pattern' => $pattern, 'match_type' => 'contains'], (string)$x['payee'])) continue; if ($x['category_id'] && ($mode !== 'all' || (int)$x['category_id'] === $cat)) continue;
+        q('UPDATE transactions SET category_id=? WHERE id=?', [$cat, $x['id']]); $applied++;
+    }
+    return ['rule_id' => $rid, 'pattern' => $pattern, 'updated_rule' => $upd, 'applied' => $applied, 'shadowed_by' => $shadow];
+});
 $r->post('/rules/apply', function () {
     $u = uid(); $rules = all('SELECT * FROM rules WHERE user_id=?', [$u]); $n = 0;
     foreach (all('SELECT id,payee,category_id,tags FROM transactions WHERE user_id=? AND transfer_id IS NULL AND is_split=0', [$u]) as $t) {

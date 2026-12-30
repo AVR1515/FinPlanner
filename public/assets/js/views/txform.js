@@ -1,4 +1,5 @@
 import { state, get, post, put, del, modal, esc, icon, catOptions, accountOptions, toCents, toDollars, today, toast, confirmBox } from '../core.js';
+import { offerRule } from '../rule-prompt.js';
 
 /** Opens the create/edit transaction dialog. */
 const FREQ = { weekly: 'Semanal', biweekly: 'Quincenal (14 días)', semimonthly: 'Dos veces al mes', monthly: 'Mensual', quarterly: 'Trimestral', yearly: 'Anual' };
@@ -96,7 +97,7 @@ export async function openTxForm({ id, account_id, onSaved, ids } = {}) {
     if (kind === 'transfer') { if (d.account_id === d.transfer_account_id) return toast('Elige cuentas distintas', 'error'); body.transfer_account_id = +d.transfer_account_id; }
     else if (splits.length) body.splits = splits.map((s) => ({ category_id: s.category_id || null, amount: sign * Math.abs(s.amount || 0), memo: s.memo })); else { body.category_id = d.category_id || null; if (id) body.splits = []; }
     if (splits.length && Math.abs(splits.reduce((a, s) => a + Math.abs(s.amount || 0), 0) - abs) > 0) return toast('Las divisiones deben sumar el importe total', 'error');
-    try { const rr = id ? await put('/transactions/' + id, body) : await post('/transactions', body); m.close(); toast(rr?.queued ? 'Sin conexión: guardada en el dispositivo, se enviará al volver la red' : 'Transacción guardada'); onSaved?.(); } catch (e) { toast(e.message, 'error'); }
+    try { const rr = id ? await put('/transactions/' + id, body) : await post('/transactions', body); m.close(); toast(rr?.queued ? 'Sin conexión: guardada en el dispositivo, se enviará al volver la red' : 'Transacción guardada'); onSaved?.(); if (id && body.category_id && String(body.category_id) !== String(tx.category_id || '')) offerRule(id, onSaved); } catch (e) { toast(e.message, 'error'); }
   };
   f.addEventListener('submit', (e) => { e.preventDefault(); m.$('#savetx').click(); });
   m.$('#deltx')?.addEventListener('click', async () => { if (await confirmBox('¿Eliminar esta transacción?')) { await del('/transactions/' + id); m.close(); toast('Eliminada'); onSaved?.(); } });

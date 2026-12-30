@@ -4,6 +4,7 @@ import { modal, state, get, post, $, $$, esc, icon, refreshState, applyTheme, to
 import { openTxForm } from './views/txform.js';
 import { initFx } from './fx.js';
 import { initOffline } from './offline.js';
+import { initExcelButtons } from './xl-ui.js';
 import { initPalette } from './palette.js';
 import { loadAlerts, announce, openAlerts, openAlertPrefs } from './alerts-ui.js';
 
@@ -107,7 +108,7 @@ function renderShell() {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     localStorage.setItem('fp_theme', next); applyTheme(next); setIcon(); state.settings.theme = next; api('PUT', '/settings', { theme: next }).catch(() => {});
   };
-  initOffline();
+  initOffline(); initExcelButtons();
   loadAlerts().then((a) => setTimeout(() => announce(a), 1200)).catch(() => {});
   $('#bell').onclick = openAlerts;
   initPalette({ newTx: () => openTxForm({ onSaved: () => route() }), quick: () => openQuick(() => route()), refresh: () => $('#refresh')?.click(), theme: () => $('#theme').click(), alerts: openAlerts, alertPrefs: openAlertPrefs, sidebar: () => $('#rail')?.click() });

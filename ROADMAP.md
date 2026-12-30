@@ -278,3 +278,8 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Service worker guarda las lecturas de la API: sin red se consultan los últimos datos vistos; se borran al cerrar sesión.
 - Captura de transacciones sin red (formulario y entrada rápida): se guardan en el dispositivo y se envían solas al volver la conexión (y cada 30 s), con `client_id` para que un reintento nunca duplique.
 - Barra de estado, lista de pendientes (descartar/reintentar) y tarjeta de pendientes en Transacciones.
+
+## Hito 35 — Reglas inteligentes y exportar a Excel
+- Al corregir la categoría de una transacción se ofrece recordarla como regla (con vista previa de a cuántas aplica; solo nuevas / sin categoría / recategorizar todas) y aviso si una regla anterior tiene prioridad.
+- Ajustes → Reglas: «Reglas sugeridas» detectadas en el historial (≥3 transacciones, ≥90% coherentes), una a una o todas a la vez.
+- Exportar a Excel (.xlsx real, sin librerías): Transacciones con los filtros actuales (todas, no solo las visibles) con hojas «Por categoría» y «Por mes», totales con fórmula, filtros y encabezado fijo; y botón «Excel» automático en cualquier tabla de la app.
