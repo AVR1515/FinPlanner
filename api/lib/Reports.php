@@ -117,7 +117,8 @@ class Reports {
         $cashFlow = $to100(0.5 * $positive + 0.5 * $clamp($rate / 0.2));
         // Growth
         $h = Finance::networthSeries($uid); $trend = 0; $n = Finance::networth($uid);
-        if (count($h) > 1) { $a0 = $h[0]['assets'] - $h[0]['liabilities']; $trend = $a0 != 0 ? ($n['net'] - $a0) / abs($a0) : ($n['net'] > 0 ? 0.1 : 0); }
+        $cut = date('Y-m-d', strtotime('-12 months')); $h12 = array_values(array_filter($h, fn($x) => $x['date'] >= $cut)); if (count($h12) < 2) $h12 = $h;
+        if (count($h12) > 1) { $a0 = $h12[0]['assets'] - $h12[0]['liabilities']; $trend = ($n['net'] - $a0) / max(100000, abs($a0)); $trend = max(-9.99, min(9.99, $trend)); }
         $nwScore = $to100(($n['net'] > 0 ? 0.3 : 0) + 0.7 * $clamp(($trend + 0.05) / 0.15));
         $dr = $n['assets'] > 0 ? $n['liabilities'] / $n['assets'] : ($n['liabilities'] > 0 ? 1 : 0);
         $debt = $to100(1 - $dr / 0.6);
@@ -139,13 +140,24 @@ class Reports {
         $sub = fn($k, $t, $q, $v, $why) => ['key' => $k, 'title' => $t, 'question' => $q, 'score' => $v, 'label' => $lab($v), 'detail' => $why];
         $pct = fn($x) => round($x * 100, 1);
         $stage = $dr > 0.5 ? 'Reduciendo deudas' : ($months < 3 ? 'Construyendo tu base' : ($rate >= 0.2 ? 'Acelerando tu crecimiento' : 'Construyendo patrimonio'));
-        return ['score' => $score, 'label' => $lab($score), 'control' => $control, 'growth' => $growth, 'resilience' => $res, 'emergency_months' => round($months, 1), 'savings_rate' => $pct($rate), 'tips' => $tips, 'life_stage' => $stage,
+        $today = date('Y-m-d'); if (!val('SELECT 1 FROM health_log WHERE user_id=? AND date=?', [$uid, $today])) insert('health_log', ['user_id' => $uid, 'date' => $today, 'score' => $score, 'control' => $control, 'growth' => $growth, 'resilience' => $res]); else q('UPDATE health_log SET score=?, control=?, growth=?, resilience=? WHERE user_id=? AND date=?', [$score, $control, $growth, $res, $uid, $today]);
+        $log = all('SELECT date, score, control, growth, resilience FROM health_log WHERE user_id=? ORDER BY date DESC LIMIT 90', [$uid]); $log = array_reverse($log);
+        $short6 = max(0, (int)round(6 * $avgExp - ($sav + $cash))); $short3 = max(0, (int)round(3 * $avgExp - ($sav + $cash)));
+        $ccLim = 0; $ccUse = 0; foreach ($bal as $a) if ($a['type'] === 'credit' && (int)($a['credit_limit'] ?? 0) > 0) { $ccLim += (int)$a['credit_limit']; $ccUse += max(0, -$a['balance']); }
+        $metrics = [
+            ['key' => 'emergency', 'title' => 'Fondo de emergencia', 'value' => round($months, 1), 'unit' => 'meses', 'target' => 6, 'good' => $months >= 3, 'pct' => min(100, round($months / 6 * 100)), 'hint' => $months >= 6 ? 'Meta cumplida.' : 'Te faltan ' . number_format($short6 / 100, 0) . ' USD para 6 meses de gastos (' . number_format($short3 / 100, 0) . ' para 3).'],
+            ['key' => 'savings_rate', 'title' => 'Tasa de ahorro', 'value' => $pct($rate), 'unit' => '%', 'target' => 20, 'good' => $rate >= 0.1, 'pct' => max(0, min(100, round($rate / 0.2 * 100))), 'hint' => $rate >= 0.2 ? 'Excelente ritmo.' : 'Para llegar al 20 % necesitarías ahorrar ' . number_format(max(0, 0.2 * $inc / $nm - ($inc - $exp) / $nm) / 100, 0) . ' USD más al mes.'],
+            ['key' => 'debt_ratio', 'title' => 'Deuda sobre activos', 'value' => $pct($dr), 'unit' => '%', 'target' => 30, 'good' => $dr <= 0.3, 'pct' => max(0, min(100, round((1 - $dr) * 100))), 'invert' => true, 'hint' => $dr <= 0.3 ? 'Nivel saludable.' : 'Objetivo por debajo de 30 %.'],
+            ['key' => 'credit_use', 'title' => 'Uso de crédito', 'value' => $ccLim ? round($ccUse / $ccLim * 100, 1) : null, 'unit' => '%', 'target' => 30, 'good' => $ccLim ? $ccUse / $ccLim <= 0.3 : null, 'pct' => $ccLim ? max(0, min(100, round((1 - $ccUse / $ccLim) * 100))) : 0, 'invert' => true, 'hint' => $ccLim ? ($ccUse / $ccLim <= 0.3 ? 'Por debajo del 30 % recomendado.' : 'Baja tus saldos para cuidar tu historial de crédito.') : 'Añade el límite de tus tarjetas en Cuentas.'],
+            ['key' => 'plan_adherence', 'title' => 'Cumplimiento del plan', 'value' => round($adh * 100), 'unit' => '%', 'target' => 80, 'good' => $adh >= 0.8, 'pct' => round($adh * 100), 'hint' => 'Categorías dentro de su tope este mes.'],
+        ];
+        return ['history' => $log, 'metrics' => $metrics, 'score' => $score, 'label' => $lab($score), 'control' => $control, 'growth' => $growth, 'resilience' => $res, 'emergency_months' => round($months, 1), 'savings_rate' => $pct($rate), 'tips' => $tips, 'life_stage' => $stage,
             'pillars' => [
                 ['key' => 'control', 'title' => 'Control', 'desc' => 'Tu manejo del dinero día a día.', 'score' => $control, 'subs' => [
                     $sub('spending_rate', 'Tasa de gasto', '¿Estoy gastando demasiado?', $spendRate, 'Gastas ' . $pct($ratio) . '% de tus ingresos; ' . count($budgeted) . ' categorías con plan, ' . round($adh * 100) . '% dentro del límite.'),
                     $sub('cash_flow', 'Flujo de efectivo', '¿Mis finanzas son estables mes a mes?', $cashFlow, 'En ' . round($positive * 100) . '% de los últimos meses ingresaste más de lo que gastaste. Tasa de ahorro: ' . $pct($rate) . '%.')]],
                 ['key' => 'growth', 'title' => 'Crecimiento', 'desc' => 'Tu progreso hacia un mejor futuro financiero.', 'score' => $growth, 'subs' => [
-                    $sub('net_worth', 'Patrimonio', '¿Mi patrimonio está creciendo lo suficiente?', $nwScore, 'Tendencia desde tu primer registro: ' . $pct($trend) . '%.'),
+                    $sub('net_worth', 'Patrimonio', '¿Mi patrimonio está creciendo lo suficiente?', $nwScore, 'Cambio de tu patrimonio en los últimos 12 meses: ' . $pct($trend) . '%.'),
                     $sub('debt', 'Deuda', '¿Tengo demasiada deuda?', $debt, 'Tu deuda equivale al ' . $pct($dr) . '% de tus activos (ideal: menos de 30%).')]],
                 ['key' => 'resilience', 'title' => 'Resiliencia', 'desc' => 'Qué tan preparado estás para un imprevisto.', 'score' => $res, 'subs' => [
                     $sub('cushion', 'Colchón', '¿Tengo suficiente ahorrado para emergencias?', $cushion, 'Tu efectivo y ahorros cubren ' . round($months, 1) . ' meses de gastos (meta: 6).'),

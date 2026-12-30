@@ -75,6 +75,15 @@ CREATE TABLE IF NOT EXISTS goal_contrib (
   note VARCHAR(200),
   created_at VARCHAR(25) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS health_log (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  date VARCHAR(10) NOT NULL,
+  score INTEGER NOT NULL,
+  control INTEGER NOT NULL,
+  growth INTEGER NOT NULL,
+  resilience INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tx_files (
   id {PK},
   user_id INTEGER NOT NULL,
