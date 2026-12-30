@@ -3,7 +3,7 @@ import { get, esc, icon, state, toast, $ } from './core.js';
 const DEST = [
   ['Dashboard', 'dashboard', 'inicio resumen'], ['Transacciones', 'transactions', 'movimientos gastos'], ['Cuentas', 'accounts', 'bancos saldos'], ['Patrimonio', 'networth', 'net worth activos pasivos'],
   ['Plan de gastos', 'budget', 'presupuesto categorias'], ['Metas', 'goals', 'ahorro objetivos'], ['Facturas e ingresos', 'bills', 'bills pagos'], ['Pronóstico de flujo de efectivo', 'bills/forecast', 'cashflow futuro'],
-  ['Suscripciones', 'bills/subs', 'recurrentes'], ['Reembolsos', 'bills/refunds', ''], ['Planificación', 'planning', 'planes'], ['Pago de deudas', 'planning/debt', 'tarjetas intereses'], ['¿Qué pasa si…? (simulador)', 'planning/whatif', 'simulacion'],
+  ['Calendario financiero', 'bills/calendar', 'calendar vencimientos pagos fechas'], ['Suscripciones', 'bills/subs', 'recurrentes'], ['Reembolsos', 'bills/refunds', ''], ['Planificación', 'planning', 'planes'], ['Pago de deudas', 'planning/debt', 'tarjetas intereses'], ['¿Qué pasa si…? (simulador)', 'planning/whatif', 'simulacion'],
   ['Jubilación', 'planning/retire', 'retiro'], ['Inversiones', 'investments', 'portafolio acciones'], ['Rendimiento de inversiones', 'investments/performance', 'benchmark irr'], ['Lista de seguimiento', 'watchlist', 'cotizaciones'],
   ['Gastos', 'spending', 'analisis'], ['Salud financiera', 'health', 'score'], ['Asistente IA', 'ai', 'preguntar chat'], ['Análisis', 'analysis', 'patrones treemap pareto'],
   ['Informes', 'reports', 'reportes'], ['Resumen anual', 'reports/annual', 'año'], ['Impuestos por etiquetas', 'reports/tax-tags', 'taxes deducible'], ['Reporte mensual (PDF)', 'reports/month-pdf', 'imprimir pdf'],

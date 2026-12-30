@@ -283,3 +283,8 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Al corregir la categoría de una transacción se ofrece recordarla como regla (con vista previa de a cuántas aplica; solo nuevas / sin categoría / recategorizar todas) y aviso si una regla anterior tiene prioridad.
 - Ajustes → Reglas: «Reglas sugeridas» detectadas en el historial (≥3 transacciones, ≥90% coherentes), una a una o todas a la vez.
 - Exportar a Excel (.xlsx real, sin librerías): Transacciones con los filtros actuales (todas, no solo las visibles) con hojas «Por categoría» y «Por mes», totales con fórmula, filtros y encabezado fijo; y botón «Excel» automático en cualquier tabla de la app.
+
+## Hito 36 — Calendario financiero
+- Facturas e ingresos → Calendario: cuadrícula mensual con facturas, ingresos, vencimientos de tarjetas y fechas de metas; gasto real por día (mapa de calor) y saldo proyectado diario con alerta en días por debajo del mínimo.
+- Resumen del mes, filtros por tipo, panel del día (programado + movimientos reales editables + nueva transacción con esa fecha) y descarga .ics de 12 meses para Google/Apple/Outlook.
+- API `GET /calendar?month=`; el pronóstico se extrajo a `forecastCompute()` y se reutiliza.

@@ -7,7 +7,7 @@ const fileSize = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.m
 const toB64 = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
 
 /** Edita o crea una transacción. `ids` (opcional) habilita las flechas anterior/siguiente. */
-export async function openTxForm({ id, account_id, onSaved, ids } = {}) {
+export async function openTxForm({ id, account_id, date, onSaved, ids } = {}) {
   let tx = null, payees = [];
   try { payees = await get('/payees'); } catch {}
   let files = [];
@@ -26,7 +26,7 @@ export async function openTxForm({ id, account_id, onSaved, ids } = {}) {
       <div class="tabs" id="kinds" style="margin-bottom:16px"><button type="button" data-k="expense">Gasto</button><button type="button" data-k="income">Ingreso</button><button type="button" data-k="transfer">Transferencia</button></div>
       <div class="row c2"><label class="field"><span id="acl">Cuenta</span><select class="input" name="account_id">${accountOptions(tx?.account_id || account_id)}</select></label>
       <label class="field" id="toacct" style="display:none"><span>Hacia la cuenta</span><select class="input" name="transfer_account_id">${accountOptions(tx?.transfer_account_id)}</select></label></div>
-      <div class="row c3"><label class="field"><span>Fecha</span><input class="input" type="date" name="date" value="${tx?.date || today()}" required></label>
+      <div class="row c3"><label class="field"><span>Fecha</span><input class="input" type="date" name="date" value="${tx?.date || date || today()}" required></label>
       <label class="field"><span>Importe</span><input class="input num" name="amount" inputmode="decimal" placeholder="0.00" value="${tx ? toDollars(Math.abs(tx.amount)) : ''}" required></label>
       <label class="field"><span>Estado</span><select class="input" name="status">${['cleared:Confirmada', 'pending:Pendiente', 'reconciled:Reconciliada'].map((o) => { const [v, l] = o.split(':'); return `<option value="${v}" ${(tx?.status || 'cleared') === v ? 'selected' : ''}>${l}</option>`; }).join('')}</select></label></div>
       <div class="row c2"><label class="field"><span>Beneficiario</span><input class="input" name="payee" list="payees" value="${esc(tx?.payee || '')}" autocomplete="off"><datalist id="payees">${payees.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label>

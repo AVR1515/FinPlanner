@@ -172,6 +172,13 @@ t('reglas inteligentes: ya no se sugiere y repetir actualiza en vez de duplicar'
 [, $po] = call('GET', '/rules/preview?transaction_id=' . $tid); t('reglas inteligentes: no vuelve a ofrecer una regla que ya existe', $po['offer'] === false, json_encode($po));
 [, $ob2] = call('POST', '/transactions', ['account_id' => $ra['id'], 'date' => date('Y-m-d'), 'amount' => -900, 'payee' => 'Nuevo Comercio Raro', 'category_id' => $rc['id'], 'no_rules' => 1]); [, $po2] = call('GET', '/rules/preview?transaction_id=' . $ob2['id']);
 t('reglas inteligentes: ofrece regla para un beneficiario nuevo con su impacto', $po2['offer'] === true && $po2['pattern'] === 'nuevo comercio raro' && $po2['matches'] === 1, json_encode($po2));
+$cm = date('Y-m', strtotime('+10 days')); $cd = $cm . '-15'; if ($cd < date('Y-m-d')) $cd = date('Y-m-d', strtotime('+3 days')); $cm = substr($cd, 0, 7);
+call('POST', '/recurring', ['kind' => 'bill', 'name' => 'Alquiler Cal', 'amount' => 90000, 'frequency' => 'monthly', 'next_date' => $cd]); call('POST', '/recurring', ['kind' => 'income', 'name' => 'Nómina Cal', 'amount' => 200000, 'frequency' => 'monthly', 'next_date' => $cd]);
+call('POST', '/goals', ['name' => 'Meta Cal', 'target' => 500000, 'current' => 100000, 'target_date' => $cm . '-' . date('d', strtotime($cd))]);
+[, $cl] = call('GET', '/calendar?month=' . $cm); $kinds = array_count_values(array_column(array_filter($cl['events'], fn($e) => in_array($e['name'], ['Alquiler Cal', 'Nómina Cal', 'Meta Cal'], true)), 'kind'));
+t('calendario: devuelve factura, ingreso y meta del mes con signos correctos', ($kinds['bill'] ?? 0) === 1 && ($kinds['income'] ?? 0) === 1 && ($kinds['goal'] ?? 0) === 1 && $cl['summary']['bills_due'] >= 90000 && $cl['summary']['income_expected'] >= 200000, json_encode([$kinds, $cl['summary']]));
+t('calendario: incluye saldo proyectado por día y movimientos reales', count($cl['projected']) >= 1 && is_array($cl['actual']), json_encode(array_slice($cl['projected'], 0, 1)));
+[, $cp] = call('GET', '/calendar?month=2020-03'); t('calendario: un mes pasado funciona y no trae proyección', $cp['projected'] === [] && is_array($cp['events']));
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);

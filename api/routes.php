@@ -503,8 +503,7 @@ $r->get('/networth', function () {
     foreach ($bal as &$a) $a['change'] = (int)($ch[$a['id']] ?? 0); unset($a);
     return ['current' => Finance::networth($u), 'history' => Finance::networthSeries($u), 'accounts' => $bal];
 });
-$r->get('/forecast', function () {
-    $u = uid(); $days = max(14, min(180, (int)($_GET['days'] ?? 60))); $min = (int)($_GET['min'] ?? 0); $sv = ($_GET['savings'] ?? '0') === '1';
+function forecastCompute(int $u, int $days, int $min, bool $sv): array {
     $liquid = array_values(array_filter(Finance::balances($u), fn($a) => !$a['closed'] && (in_array($a['type'], ['checking', 'cash'], true) || ($sv && $a['type'] === 'savings'))));
     $start = array_sum(array_column($liquid, 'balance')); $ids = array_column($liquid, 'id');
     $ev = array_values(array_filter(Reports::upcoming($u, $days), fn($e) => $e['kind'] !== 'transfer' && $e['date'] >= date('Y-m-d') && (empty($e['account_id']) || in_array($e['account_id'], $ids))));
@@ -526,6 +525,25 @@ $r->get('/forecast', function () {
     foreach ($events as &$e) { $e['balance'] = $dayBal[array_search($e['date'], $dates)] ?? null; } unset($e);
     $inc = array_sum(array_map(fn($e) => $e['amount'] > 0 ? $e['amount'] : 0, $events)); $out = array_sum(array_map(fn($e) => $e['amount'] < 0 ? -$e['amount'] : 0, $events));
     return ['start' => $start, 'days' => $days, 'min' => $min, 'daily_spend' => $daily, 'dates' => $dates, 'series' => $series, 'events' => $events, 'lowest' => $low, 'first_below' => $firstBelow, 'income_scheduled' => $inc, 'bills_scheduled' => $out, 'accounts' => array_map(fn($a) => ['id' => $a['id'], 'name' => $a['name'], 'balance' => $a['balance']], $liquid)];
+}
+$r->get('/forecast', fn() => forecastCompute(uid(), max(14, min(180, (int)($_GET['days'] ?? 60))), (int)($_GET['min'] ?? 0), ($_GET['savings'] ?? '0') === '1'));
+/** Calendario financiero de un mes: eventos programados, movimientos reales por día y saldo proyectado. */
+$r->get('/calendar', function () {
+    $u = uid(); $month = preg_match('/^\d{4}-\d{2}$/', $_GET['month'] ?? '') ? $_GET['month'] : date('Y-m'); $first = $month . '-01'; $last = date('Y-m-t', strtotime($first)); $today = date('Y-m-d'); $nd = (int)date('t', strtotime($first));
+    $ev = []; $ids = [];
+    $span = max(1, min(370, (int)ceil((strtotime($last) - strtotime($today)) / 86400) + 1));
+    if ($last >= $today) foreach (Reports::upcoming($u, $span) as $e) if ($e['date'] >= $first && $e['date'] <= $last && $e['kind'] !== 'transfer') $ev[] = ['date' => $e['date'], 'kind' => $e['kind'] === 'income' ? 'income' : 'bill', 'name' => $e['name'], 'amount' => $e['kind'] === 'income' ? $e['amount'] : -$e['amount'], 'autopay' => (int)$e['autopay'], 'recurring_id' => $e['id'], 'overdue' => $e['date'] < $today];
+    foreach (all('SELECT name, target, current, target_date FROM goals WHERE user_id=? AND target_date>=? AND target_date<=?', [$u, $first, $last]) as $g) $ev[] = ['date' => $g['target_date'], 'kind' => 'goal', 'name' => $g['name'], 'amount' => (int)$g['target'] - (int)$g['current'], 'autopay' => 0, 'recurring_id' => null, 'overdue' => false];
+    foreach (Finance::balances($u) as $a) if ($a['type'] === 'credit' && !$a['closed'] && !empty($a['due_day'])) { $dd = min((int)$a['due_day'], $nd); $ev[] = ['date' => sprintf('%s-%02d', $month, $dd), 'kind' => 'card', 'name' => 'Vence ' . $a['name'], 'amount' => $a['balance'] < 0 ? $a['balance'] : 0, 'autopay' => 0, 'recurring_id' => null, 'overdue' => false]; }
+    $act = []; foreach (all('SELECT date, SUM(CASE WHEN amount<0 THEN -amount ELSE 0 END) spent, SUM(CASE WHEN amount>0 THEN amount ELSE 0 END) inc, COUNT(*) n FROM transactions WHERE user_id=? AND date>=? AND date<=? AND transfer_id IS NULL AND excluded=0 GROUP BY date', [$u, $first, $last]) as $x) $act[$x['date']] = ['spent' => (int)$x['spent'], 'income' => (int)$x['inc'], 'n' => (int)$x['n']];
+    $min = (int)round(((float)Reports::alertPrefs($u)['low_balance']) * 100); $proj = [];
+    $horizon = (int)ceil((strtotime($last) - strtotime($today)) / 86400);
+    if ($horizon >= 1 && $horizon <= 180) { $f = forecastCompute($u, max(14, $horizon), $min, false); foreach ($f['dates'] as $i => $d) if ($d >= $first && $d <= $last) $proj[$d] = ['expected' => $f['series']['expected'][$i], 'cautious' => $f['series']['cautious'][$i]]; }
+    usort($ev, fn($a, $b) => [$a['date'], $a['kind']] <=> [$b['date'], $b['kind']]);
+    $inc = 0; $out = 0; foreach ($ev as $e) { if ($e['kind'] === 'income') $inc += $e['amount']; elseif ($e['kind'] === 'bill') $out += -$e['amount']; }
+    $tight = array_keys(array_filter($proj, fn($p) => $p['expected'] < $min)); $lowest = null; foreach ($proj as $d => $p) if ($lowest === null || $p['expected'] < $lowest['balance']) $lowest = ['date' => $d, 'balance' => $p['expected']];
+    $spent = array_sum(array_column($act, 'spent')); $earned = array_sum(array_column($act, 'income'));
+    return ['month' => $month, 'today' => $today, 'events' => $ev, 'actual' => $act, 'projected' => $proj, 'min' => $min, 'summary' => ['income_expected' => $inc, 'bills_due' => $out, 'spent' => $spent, 'earned' => $earned, 'tight_days' => $tight, 'lowest' => $lowest, 'end_balance' => $proj ? $proj[array_key_last($proj)]['expected'] : null]];
 });
 $r->get('/whatif/base', function () {
     $u = uid(); $m = Reports::monthly($u, 7); array_pop($m); $n = max(1, count($m)); $inc = (int)round(array_sum(array_column($m, 'income')) / $n); $exp = (int)round(array_sum(array_column($m, 'expense')) / $n);

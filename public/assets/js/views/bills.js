@@ -3,12 +3,13 @@ import { get, post, put, del, state, esc, icon, money, moneyCls, toCents, toDoll
 const FREQ = { weekly: 'Semanal', biweekly: 'Quincenal (14 días)', semimonthly: 'Dos veces al mes', monthly: 'Mensual', quarterly: 'Trimestral', yearly: 'Anual' };
 import { lineChart } from '../charts.js';
 import { renderForecast } from './forecast.js';
+import { renderCalendar } from './calendar.js';
 import { renderSubscriptions } from './subscriptions.js';
 const KIND = { bill: 'Factura', subscription: 'Suscripción', income: 'Ingreso', transfer: 'Transferencia' };
 const MULT = { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12, quarterly: 4, yearly: 1 };
 const FREQ_S = { weekly: 'Cada semana', biweekly: 'Cada 14 días', semimonthly: 'Dos veces al mes', monthly: 'Cada mes', quarterly: 'Cada trimestre', yearly: 'Cada año' };
 const SUBS = [['all', 'Todas activas'], ['bill', 'Facturas'], ['subscription', 'Suscripciones'], ['income', 'Ingresos'], ['transfer', 'Transferencias'], ['canceled', 'Canceladas'], ['suggested', 'Sugeridas']];
-const TABS = [['overview', 'Resumen'], ['forecast', 'Pronóstico'], ['subs', 'Suscripciones'], ['cashflow', 'Flujo de efectivo'], ['series', 'Todas las series'], ['refunds', 'Reembolsos']];
+const TABS = [['overview', 'Resumen'], ['calendar', 'Calendario'], ['forecast', 'Pronóstico'], ['subs', 'Suscripciones'], ['cashflow', 'Flujo de efectivo'], ['series', 'Todas las series'], ['refunds', 'Reembolsos']];
 const dayDiff = (d) => Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5);
 const when = (d) => { const n = dayDiff(d); return n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : n > 1 && n <= 14 ? `En ${n} días` : fmtDate(d); };
 const dots = (el, items) => { el.querySelectorAll('[data-dots]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); document.querySelector('.fp-menu.row-menu')?.remove(); const it = items(b.dataset.dots); const m = document.createElement('div'); m.className = 'fp-menu row-menu'; const r = b.getBoundingClientRect(); m.style.cssText = `position:fixed;top:${r.bottom + 4}px;left:${Math.max(8, r.right - 190)}px;min-width:190px;z-index:60`; m.innerHTML = it.map(([l, fn], i) => `<button data-i="${i}">${l}</button>`).join(''); document.body.appendChild(m); m.onclick = (ev) => { const i = ev.target.closest('[data-i]'); if (i) { m.remove(); it[i.dataset.i][1](); } }; setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true })); }));
@@ -37,6 +38,8 @@ export async function render(el, { sub, query }) {
         <div class="card"><div class="card-head"><h2>Vencidas</h2><span class="muted">${past.length} elementos</span></div><div class="card-body" style="padding-top:0">${past.length ? past.map((u) => rowU(u, true)).join('') : '<p class="muted">Todo al día 🎉</p>'}</div></div></div>`);
     } else if (tab === 'subs') {
       body = '<div id="sb"></div>';
+    } else if (tab === 'calendar') {
+      body = '<div id="cl"></div>';
     } else if (tab === 'forecast') {
       body = '<div id="fc"></div>';
     } else if (tab === 'cashflow') {
@@ -62,9 +65,10 @@ export async function render(el, { sub, query }) {
     el.innerHTML = head + body;
     if (tab === 'subs') renderSubscriptions(el.querySelector('#sb'));
     if (tab === 'forecast') renderForecast(el.querySelector('#fc'));
+    if (tab === 'calendar') renderCalendar(el.querySelector('#cl'));
     const go = (fn) => (e) => fn(e);
     el.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { tab = b.dataset.t; history.replaceState(null, '', '#/bills/' + tab); draw(); }));
-    el.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { view = b.dataset.v; draw(); }));
+    el.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { if (b.dataset.v === 'cal') { location.hash = '#/bills/calendar'; return; } view = b.dataset.v; draw(); }));
     el.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { ser = b.dataset.s; draw(); }));
     el.querySelector('#days')?.addEventListener('change', (e) => { days = +e.target.value; draw(); });
     el.querySelector('#cfd')?.addEventListener('change', (e) => { cfDays = +e.target.value; draw(); });
