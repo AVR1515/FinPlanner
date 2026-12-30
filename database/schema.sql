@@ -66,6 +66,15 @@ CREATE TABLE IF NOT EXISTS transactions (
   flagged INTEGER NOT NULL DEFAULT 0,
   created_at VARCHAR(25) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS goal_contrib (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  goal_id INTEGER NOT NULL,
+  date VARCHAR(10) NOT NULL,
+  amount BIGINT NOT NULL,
+  note VARCHAR(200),
+  created_at VARCHAR(25) NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tx_files (
   id {PK},
   user_id INTEGER NOT NULL,

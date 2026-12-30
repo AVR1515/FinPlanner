@@ -83,6 +83,11 @@ $png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA
 [$bc] = call('POST', '/transactions/' . $tid . '/files', ['name' => 'x.exe', 'mime' => 'application/x-msdownload', 'data' => $png]);
 t('adjuntos: subir, listar y rechazar tipos no permitidos', !empty($up['id']) && count($fl) === 1 && $fl[0]['name'] === 'recibo.png' && $bc >= 400);
 [, $ai] = call('GET', '/accounts/insights'); t('insights de cuentas: serie de 12 meses por cuenta', count($ai['accounts']) >= 1 && count($ai['accounts'][0]['series']) === 12);
+[, $gg] = call('POST', '/goals', ['name' => 'Viaje', 'kind' => 'save', 'target' => 100000, 'current' => 0, 'monthly' => 10000, 'target_date' => date('Y-m-d', strtotime('+10 months')), 'color' => '#4f46e5']); $gid = $gg['id'];
+[, $gc] = call('POST', "/goals/$gid/contributions", ['amount' => 25000, 'date' => date('Y-m-d'), 'note' => 'bono']); [, $gl] = call('GET', "/goals/$gid/contributions");
+[, $gs] = call('GET', '/goals'); $gcur = null; foreach ($gs as $x) if ($x['id'] == $gid) $gcur = $x['current'];
+call('DELETE', '/goal-contributions/' . $gc['id']); [, $gs2] = call('GET', '/goals'); $gcur2 = null; foreach ($gs2 as $x) if ($x['id'] == $gid) $gcur2 = $x['current'];
+t('metas: aportes suman al progreso y se pueden quitar', count($gl) === 1 && (int)$gcur === 25000 && (int)$gcur2 === 0, json_encode([$gcur, $gcur2]));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);
 [, $bd] = call('GET', '/budget?month=' . date('Y-m')); $row = null; foreach ($bd['categories'] as $c) if ($c['category_id'] == $food['id']) $row = $c;

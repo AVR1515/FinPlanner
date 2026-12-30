@@ -104,6 +104,14 @@ function crud(Router $r, string $path, string $table, array $fields, string $ord
     $r->delete("$path/{id}", function ($p) use ($table) { $u = uid(); q("DELETE FROM $table WHERE id=? AND user_id=?", [$p['id'], $u]); return ['ok' => true]; });
 }
 crud($r, '/rules', 'rules', ['match_type' => 's', 'pattern' => 's', 'rename_to' => 's', 'category_id' => 'i', 'tags' => 's']);
+$r->get('/goals/{id}/contributions', function ($p) { $u = uid(); return all('SELECT id, date, amount, note FROM goal_contrib WHERE user_id=? AND goal_id=? ORDER BY date DESC, id DESC', [$u, (int)$p['id']]); });
+$r->post('/goals/{id}/contributions', function ($p) {
+    $u = uid(); $b = body(); $g = one('SELECT * FROM goals WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$g) throw new ApiError('No encontrada', 404);
+    $amt = (int)($b['amount'] ?? 0); if ($amt === 0) throw new ApiError('Monto requerido'); $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $b['date'] ?? '') ? $b['date'] : date('Y-m-d');
+    $id = insert('goal_contrib', ['user_id' => $u, 'goal_id' => (int)$g['id'], 'date' => $date, 'amount' => $amt, 'note' => mb_substr((string)($b['note'] ?? ''), 0, 200), 'created_at' => now()]);
+    q('UPDATE goals SET current=current+? WHERE id=?', [$amt, $g['id']]); return ['id' => $id];
+});
+$r->delete('/goal-contributions/{id}', function ($p) { $u = uid(); $c = one('SELECT * FROM goal_contrib WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$c) throw new ApiError('No encontrada', 404); q('UPDATE goals SET current=current-? WHERE id=? AND user_id=?', [$c['amount'], $c['goal_id'], $u]); q('DELETE FROM goal_contrib WHERE id=?', [$c['id']]); return ['ok' => true]; });
 crud($r, '/goals', 'goals', ['name' => 's', 'kind' => 's', 'target' => 'm', 'current' => 'm', 'account_id' => 'i', 'target_date' => 's', 'monthly' => 'm', 'color' => 's'], 'id', ['created' => true]);
 crud($r, '/recurring', 'recurring', ['kind' => 's', 'name' => 's', 'amount' => 'm', 'frequency' => 's', 'next_date' => 's', 'account_id' => 'i', 'category_id' => 'i', 'autopay' => 'b', 'active' => 'b'], 'next_date');
 crud($r, '/refunds', 'refunds', ['name' => 's', 'amount' => 'm', 'expected_date' => 's', 'account_id' => 'i', 'status' => 's', 'note' => 's'], 'expected_date');
