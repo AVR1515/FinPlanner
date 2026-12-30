@@ -8,7 +8,7 @@ Se descartó el aviso por correo/notificación. Las 15 restantes se agrupan por 
 | 2. Limpieza y automatización local | Fusión de duplicados · Entrada rápida en texto libre · Presupuesto por quincena | Detector de duplicados, reglas, plan de gastos |
 | 3. Análisis y reportes | Resumen anual · Seguimiento de suscripciones · Etiquetas fiscales y exportación | Análisis existente, etiquetas, informes |
 | 4. Reporte mensual en PDF | Reporte de una página imprimible | Datos de las fases 1 y 3 |
-| 5. Seguridad y continuidad | Respaldo cifrado automático · Passkeys · Registro de cambios | Cron del servidor, WebAuthn del navegador |
+| 5. Seguridad y continuidad | Respaldo cifrado automático · Passkeys y registro de cambios (una sola función de la lista original) | Cron del servidor, WebAuthn del navegador |
 | 6. Con IA y servicios externos | Lectura de recibos · Categorización con IA · Rendimiento vs. índice | Tu clave de IA y cotizaciones en vivo (solo verificables en tu servidor) |
 
 ## Detalle
@@ -33,13 +33,12 @@ Se descartó el aviso por correo/notificación. Las 15 restantes se agrupan por 
 
 ### Fase 5
 11. **Respaldo cifrado automático.** Programado por cron, cifrado con tu contraseña, a una carpeta o destino que definas.
-12. **Passkeys.** Inicio de sesión con huella o llave de seguridad.
-13. **Registro de cambios.** Quién cambió qué y cuándo, con posibilidad de deshacer ediciones recientes.
+12. **Passkeys y registro de cambios.** Inicio de sesión con huella o llave de seguridad, y un historial de quién cambió qué y cuándo con opción de deshacer ediciones recientes.
 
 ### Fase 6
-14. **Lectura de recibos con IA.** Extrae comercio, fecha y monto de las imágenes adjuntas y propone la transacción.
-15. **Categorización con IA.** Sugiere categoría para las transacciones sin categoría, con explicación.
-16. **Rendimiento vs. índice.** Compara tu portafolio con un índice de referencia (el número 16 de la lista original queda aquí; el aviso por correo se eliminó).
+13. **Lectura de recibos con IA.** Extrae comercio, fecha y monto de las imágenes adjuntas y propone la transacción.
+14. **Categorización con IA.** Sugiere categoría para las transacciones sin categoría, con explicación.
+15. **Rendimiento vs. índice.** Compara tu portafolio con un índice de referencia.
 
 ## Reglas de trabajo
 - Cada función con pruebas de API y una verificación visual con tus datos reales.
