@@ -72,7 +72,10 @@ class QifParser {
     }
     /** Converts "12/31'24", "12/31/2024", "31/12/24" to Y-m-d */
     public static function date(string $s, string $order = 'mdy'): string {
-        $s = str_replace(["'", ' '], ['/', ''], trim($s));
+        $s = trim($s);
+        if (preg_match('/^[A-Za-z]{3,9}\.? \d{1,2},? \d{4}$/', $s) && ($ts = strtotime($s)) !== false) return date('Y-m-d', $ts);
+        if (preg_match('/^\d{1,2} [A-Za-z]{3,9}\.? \d{4}$/', $s) && ($ts = strtotime($s)) !== false) return date('Y-m-d', $ts);
+        $s = str_replace(["'", ' '], ['/', ''], $s);
         if (!preg_match('#^(\d{1,4})[/.\-](\d{1,2})[/.\-](\d{1,4})$#', $s, $m)) return gmdate('Y-m-d');
         [$a, $b, $c] = [(int)$m[1], (int)$m[2], (int)$m[3]];
         if ($a > 31) { $y = $a; $mo = $b; $d = $c; }

@@ -3,6 +3,18 @@
 class Importer {
     private const TYPE_MAP = ['bank' => 'checking', 'ccard' => 'credit', 'cash' => 'cash', 'oth a' => 'asset', 'oth l' => 'liability', 'invst' => 'investment', 'port' => 'investment', 'savings' => 'savings', 'mutual' => 'investment', '401(k)/403(b)' => 'retirement'];
 
+    /** Los CSV no traen tipo de cuenta: se deduce del nombre (se puede cambiar después en Cuentas). */
+    public static function inferType(string $n): string {
+        $n = mb_strtolower($n);
+        if (preg_match('/hipoteca|mortgage/u', $n)) return 'mortgage';
+        if (preg_match('/loan|pr[eé]stamo|financ/u', $n)) return 'loan';
+        if (preg_match('/savings|ahorro/u', $n)) return 'savings';
+        if (preg_match('/wealthfront|brokerage|invest|robinhood|vanguard|fidelity|schwab/u', $n)) return 'investment';
+        if (preg_match('/401|\bira\b|retire|jubilaci/u', $n)) return 'retirement';
+        if (preg_match('/card|tarjeta|visa|mastercard|amex|american express|discover it|credit|cr[eé]dito/u', $n)) return 'credit';
+        if (preg_match('/^casa$|^home$|house|vivienda|propiedad|veh[ií]culo|\bauto\b|\bcar\b|kia|toyota|honda|ford/u', $n)) return 'asset';
+        return 'checking';
+    }
     public static function run(int $uid, array $parsed, array $opt, bool $commit): array {
         $dedupe = $opt['dedupe'] ?? true; $targetAcct = !empty($opt['account_id']) ? (int)$opt['account_id'] : null;
         $res = ['accounts_new' => [], 'categories_new' => 0, 'total' => count($parsed['transactions']), 'imported' => 0, 'duplicates' => 0, 'investments' => 0, 'preview' => [], 'date_min' => null, 'date_max' => null];
@@ -18,7 +30,7 @@ class Importer {
             $k = strtolower($name);
             if (isset($acctIds[$k])) return $acctIds[$k];
             if (isset($existingL[$k])) return $acctIds[$k] = (int)$existingL[$k];
-            $t = self::TYPE_MAP[strtolower($declared[$name]['type'] ?? 'bank')] ?? 'checking';
+            $t = self::TYPE_MAP[strtolower($declared[$name]['type'] ?? 'bank')] ?? 'checking'; if ($t === 'checking') $t = self::inferType($name);
             $res['accounts_new'][] = ['name' => $name, 'type' => $t];
             if (!$commit) return $acctIds[$k] = -count($res['accounts_new']);
             return $acctIds[$k] = insert('accounts', ['user_id' => $uid, 'name' => $name, 'type' => $t, 'currency' => 'USD', 'opening_balance' => 0, 'external_id' => $declared[$name]['external_id'] ?? null, 'created_at' => now()]);
@@ -34,7 +46,7 @@ class Importer {
                 $ext = $t['external_id'] ?? null;
                 if ($dedupe && $aid > 0) {
                     if ($ext) $dup = one('SELECT id FROM transactions WHERE user_id=? AND external_id=?', [$uid, $ext]);
-                    else $dup = one('SELECT id FROM transactions WHERE user_id=? AND account_id=? AND date=? AND amount=? AND LOWER(COALESCE(payee,\'\'))=?', [$uid, $aid, $t['date'], $t['amount'], strtolower($t['payee'])]);
+                    else $dup = one('SELECT id FROM transactions WHERE user_id=? AND account_id=? AND date=? AND amount=? AND LOWER(COALESCE(payee,\'\'))=? AND (batch_id IS NULL OR batch_id<>?)', [$uid, $aid, $t['date'], $t['amount'], strtolower($t['payee']), $batch]);
                     if ($dup && !$t['transfer']) { $res['duplicates']++; continue; }
                     if ($dup && $t['transfer']) { $res['duplicates']++; continue; }
                 }
@@ -45,7 +57,7 @@ class Importer {
                 [$payee, $cat, $tags] = Finance::applyRules($uid, $t['payee'], $cat, implode(',', $t['tags']), $rules);
                 $id = insert('transactions', ['user_id' => $uid, 'account_id' => $aid, 'date' => $t['date'], 'amount' => $t['amount'], 'payee' => $payee, 'original_payee' => $t['payee'],
                     'category_id' => $cat, 'memo' => $t['memo'] ?: null, 'check_no' => $t['check'] ?: null, 'status' => $t['status'], 'external_id' => $ext, 'batch_id' => $batch,
-                    'is_split' => $t['splits'] ? 1 : 0, 'tags' => $tags ?: null, 'reviewed' => 0, 'created_at' => now()]);
+                    'is_split' => $t['splits'] ? 1 : 0, 'tags' => $tags ?: null, 'reviewed' => (int)($t['reviewed'] ?? 0), 'excluded' => (int)($t['excluded'] ?? 0), 'created_at' => now()]);
                 foreach ($t['splits'] as $s) insert('splits', ['transaction_id' => $id, 'category_id' => Finance::categoryByPath($uid, preg_replace('/\/.*/', '', $s['category']), $catCache, $s['amount'] > 0 ? 1 : -1), 'amount' => $s['amount'], 'memo' => $s['memo'] ?: null]);
                 if ($t['transfer']) $pending[$id] = $t['transfer'];
             }

@@ -77,6 +77,14 @@ call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budg
 t('rollover: la categoría arrastra saldo de meses previos', $row && $row['rollover'] === 1 && $row['carry'] !== 0, json_encode($row));
 [$code, $an] = call('GET', '/analysis'); t('análisis responde con estructura completa', $code === 200 && isset($an['flow'], $an['heat'], $an['subs'], $an['insights']));
 
+call('POST', '/data/reset', ['categories' => 1]);
+$sf = "Date,Reviewed,Account,Payee,Category,Split,Exclusion,Recurring,Amount\n\"Dec 29, 2026\",no,Apple\xC2\xA0Card,Walgreens,Dining & Drinks:Desserts,no,no,no, -4.65\n\"Dec 29, 2026\",no,Apple\xC2\xA0Card,Walgreens,Dining & Drinks:Desserts,no,no,no, -4.65\n\"Dec 20, 2026\",yes,Checking,Pay Apple Card,Apple Card,no,yes,no, -100.00\n\"Dec 20, 2026\",yes,Apple\xC2\xA0Card,Payment,Checking,no,yes,no, 100.00\n\"Dec 11, 2026\",yes,Apple\xC2\xA0Card,Walgreens,NA,yes,no,no, -58.85\n\"Nov 7, 2026\",yes,Checking,Payroll,Paycheck,no,no,no, 2000.00\n";
+[, $pv] = call('POST', '/import/preview', ['text' => $sf, 'filename' => 'sf.csv']); t('Simplifi: fechas "Mon d, yyyy" bien leídas', $pv['date_min'] === '2026-11-07' && $pv['date_max'] === '2026-12-29', json_encode([$pv['date_min'], $pv['date_max']]));
+[, $im2] = call('POST', '/import/commit', ['text' => $sf, 'filename' => 'sf.csv']); t('Simplifi: filas idénticas del mismo archivo no se pierden', $im2['imported'] === 6 && $im2['duplicates'] === 0);
+[, $nm] = call('GET', '/migration/summary'); $ty = array_column($nm['accounts'], 'type', 'name'); t('Simplifi: tipo de cuenta deducido y nombres con espacio duro limpios', ($ty['Apple Card'] ?? '') === 'credit' && ($ty['Checking'] ?? '') === 'checking', json_encode($ty));
+[, $rp] = call('POST', '/reports/run', ['flow' => 'both', 'group' => 'none', 'from' => '2026-01-01', 'to' => '2026-12-31']); t('Simplifi: transferencia enlazada no cuenta como gasto', $rp['totals']['expense'] === 465 + 465 + 5885 && $rp['totals']['income'] === 200000, json_encode($rp['totals']));
+[$code, $im3] = call('POST', '/import/commit', ['text' => $sf, 'filename' => 'sf.csv']); t('Simplifi: reimportar el mismo archivo no duplica', $im3['imported'] === 0, json_encode($im3['imported']));
+
 echo "Seguridad\n";
 [, $h, ] = call('GET', '/auth/me', null, true); $csp = ''; foreach ($h as $l) if (stripos($l, 'Content-Security-Policy') === 0) $csp = $l; t('API envía CSP', str_contains($csp, "script-src 'self'"));
 [, $st] = call('POST', '/auth/2fa/setup'); $sec = $st['secret'] ?? ''; t('2FA setup entrega secreto', strlen($sec) >= 16);

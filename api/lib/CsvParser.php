@@ -14,9 +14,12 @@ class CsvParser {
         'check' => ['check number', 'num', 'number', 'check no', 'cheque', 'check #', 'check'],
         'status' => ['status', 'clr', 'cleared', 'estado'],
         'type' => ['transaction type', 'type'],
+        'exclusion' => ['exclusion', 'excluded', 'exclude', 'excluir'],
+        'reviewed' => ['reviewed', 'revisado'],
+        'split' => ['split', 'dividida'],
     ];
     public static function rows(string $text): array {
-        $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
+        $text = str_replace("\xC2\xA0", ' ', preg_replace('/^\xEF\xBB\xBF/', '', $text));
         if (!mb_check_encoding($text, 'UTF-8')) $text = mb_convert_encoding($text, 'UTF-8', 'Windows-1252');
         $first = strtok($text, "\n");
         $delim = substr_count($first, ';') > substr_count($first, ',') ? ';' : (substr_count($first, "\t") > substr_count($first, ',') ? "\t" : ',');
@@ -45,6 +48,7 @@ class CsvParser {
         $map = $mapping ?: self::suggestMapping($header);
         $out['mapping'] = $map;
         $g = fn($r, $f) => isset($map[$f]) && $map[$f] !== '' && isset($r[(int)$map[$f]]) ? trim($r[(int)$map[$f]]) : '';
+        $acctNames = []; if (isset($map['account'])) foreach (array_slice($rows, $hi + 1) as $r) if (isset($r[(int)$map['account']])) $acctNames[mb_strtolower(trim($r[(int)$map['account']]))] = trim($r[(int)$map['account']]);
         foreach (array_slice($rows, $hi + 1) as $r) {
             $ds = $g($r, 'date'); if ($ds === '') continue;
             if (isset($map['amount']) && $map['amount'] !== '') $amt = QifParser::num(preg_replace('/[()]/', '', $g($r, 'amount'))) * (str_contains($g($r, 'amount'), '(') ? -1 : 1);
@@ -55,9 +59,14 @@ class CsvParser {
             $cat = $g($r, 'category');
             $transfer = null;
             if (preg_match('/^\[(.+)\]$/', $cat, $m)) { $transfer = $m[1]; $cat = ''; }
+            elseif (isset($acctNames[mb_strtolower($cat)]) && mb_strtolower($cat) !== mb_strtolower($acct)) { $transfer = $acctNames[mb_strtolower($cat)]; $cat = ''; }   // Simplifi marca la transferencia con el nombre de la otra cuenta
+            elseif (in_array(mb_strtolower($cat), ['transfer', 'transferencia', 'na', 'n/a', 'uncategorized', 'sin categoría', 'sin categoria'], true)) $cat = '';
+            $isSplit = in_array(strtolower($g($r, 'split')), ['yes', 'sí', 'si', 'true', '1'], true);
+            $memo = $g($r, 'memo'); if ($isSplit && $memo === '') $memo = 'Dividida en Simplifi (el detalle de la división no se exporta)';
             $tags = array_values(array_filter(array_map('trim', preg_split('/[,:;]/', $g($r, 'tags')))));
             $out['transactions'][] = ['account' => $acct, 'date' => QifParser::date($ds, $dateOrder), 'amount' => $amt, 'payee' => $g($r, 'payee'),
-                'memo' => $g($r, 'memo'), 'category' => $cat, 'check' => $g($r, 'check'),
+                'memo' => $memo, 'category' => $cat,
+                'excluded' => in_array(strtolower($g($r, 'exclusion')), ['yes', 'sí', 'si', 'true', '1'], true) ? 1 : 0, 'reviewed' => in_array(strtolower($g($r, 'reviewed')), ['yes', 'sí', 'si', 'true', '1'], true) ? 1 : 0, 'check' => $g($r, 'check'),
                 'status' => in_array(strtolower($g($r, 'status')), ['r', 'reconciled', 'x'], true) ? 'reconciled' : 'cleared',
                 'transfer' => $transfer, 'tags' => $tags, 'splits' => []];
             $out['accounts'][$acct] = ['name' => $acct, 'type' => 'Bank'];

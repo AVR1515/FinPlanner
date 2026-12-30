@@ -437,7 +437,7 @@ $r->get('/migration/summary', function () {
         'transfer_pairs' => count(migrationTransferPairs($u))];
 });
 function migrationTransferPairs(int $u): array {
-    $rows = all('SELECT t.id, t.account_id, t.date, t.amount, t.payee, t.category_id, c.name cn FROM transactions t LEFT JOIN categories c ON c.id=t.category_id WHERE t.user_id=? AND t.transfer_id IS NULL AND t.excluded=0 AND t.is_split=0', [$u]);
+    $rows = all('SELECT t.id, t.account_id, t.date, t.amount, t.payee, t.category_id, c.name cn FROM transactions t LEFT JOIN categories c ON c.id=t.category_id WHERE t.user_id=? AND t.transfer_id IS NULL AND t.is_split=0', [$u]);
     $by = []; foreach ($rows as $x) $by[abs((int)$x['amount'])][] = $x;
     $hint = fn($x) => !$x['category_id'] || preg_match('/transfer|transferencia|payment|pago|trf|xfer/i', (string)$x['cn'] . ' ' . (string)$x['payee']);
     $cand = []; $rev = [];
