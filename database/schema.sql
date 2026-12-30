@@ -374,3 +374,21 @@ CREATE TABLE IF NOT EXISTS split_settlements (
   created_at VARCHAR(25) NOT NULL
 );
 CREATE INDEX idx_settle_owner ON split_settlements(owner_id, date);
+
+CREATE TABLE IF NOT EXISTS report_schedules (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  name VARCHAR(160) NOT NULL,
+  source VARCHAR(10) NOT NULL DEFAULT 'summary',
+  saved_id INTEGER,
+  frequency VARCHAR(10) NOT NULL DEFAULT 'monthly',
+  dow INTEGER NOT NULL DEFAULT 1,
+  dom INTEGER NOT NULL DEFAULT 1,
+  recipients {TEXT},
+  attach_pdf INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1,
+  last_sent VARCHAR(10),
+  last_status VARCHAR(200),
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE INDEX idx_rsched_user ON report_schedules(user_id);

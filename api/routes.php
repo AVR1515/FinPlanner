@@ -801,6 +801,32 @@ $r->post('/splits/settle', function () { $o = uid(); $people = array_column(spli
     return ['id' => insert('split_settlements', ['owner_id' => $o, 'date' => $date, 'from_user' => $f, 'to_user' => $t, 'amount' => $a, 'note' => mb_substr(trim((string)inp('note')), 0, 200) ?: null, 'created_by' => actorId(), 'created_at' => now()])]; });
 $r->delete('/splits/settlements/{id}', function ($p) { q('DELETE FROM split_settlements WHERE id=? AND owner_id=?', [(int)$p['id'], uid()]); return ['ok' => true]; });
 
+// ---------- Informes programados (PDF por correo) ----------
+function schedRow(array $s): array {
+    return ['id' => (int)$s['id'], 'name' => $s['name'], 'source' => $s['source'], 'saved_id' => $s['saved_id'] ? (int)$s['saved_id'] : null, 'frequency' => $s['frequency'], 'dow' => (int)$s['dow'], 'dom' => (int)$s['dom'], 'recipients' => (string)$s['recipients'], 'attach_pdf' => (int)$s['attach_pdf'], 'active' => (int)$s['active'], 'last_sent' => $s['last_sent'], 'last_status' => $s['last_status'], 'next' => (int)$s['active'] ? (Schedules::isDue($s) ? date('Y-m-d') : Schedules::nextOccurrence($s)) : null];
+}
+function schedInput(int $u, ?array $cur = null): array {
+    $src = (string)inp('source', $cur['source'] ?? 'summary'); $src = $src === 'saved' ? 'saved' : 'summary'; $sid = $src === 'saved' ? (int)inp('saved_id', $cur['saved_id'] ?? 0) : null;
+    $name = trim((string)inp('name', $cur['name'] ?? ''));
+    if ($src === 'saved') { $sr = one('SELECT name FROM saved_reports WHERE id=? AND user_id=?', [$sid, $u]); if (!$sr) throw new ApiError('Elige un informe guardado'); $name = $name ?: $sr['name']; } else $name = $name ?: 'Resumen mensual';
+    $freq = (string)inp('frequency', $cur['frequency'] ?? 'monthly'); if (!in_array($freq, ['weekly', 'monthly'], true)) throw new ApiError('Frecuencia inválida');
+    $rec = array_values(array_unique(array_filter(array_map('trim', explode(',', (string)inp('recipients', $cur['recipients'] ?? ''))))));
+    foreach ($rec as $e) if (!Mailer::valid($e)) throw new ApiError('Correo inválido: ' . $e); if (count($rec) > 5) throw new ApiError('Máximo 5 destinatarios');
+    return ['name' => mb_substr($name, 0, 160), 'source' => $src, 'saved_id' => $sid, 'frequency' => $freq, 'dow' => max(1, min(7, (int)inp('dow', $cur['dow'] ?? 1))), 'dom' => max(1, min(28, (int)inp('dom', $cur['dom'] ?? 1))), 'recipients' => implode(',', $rec), 'attach_pdf' => inp('attach_pdf', $cur['attach_pdf'] ?? 1) ? 1 : 0];
+}
+function pdfOut(string $name, string $data): never { while (ob_get_level()) ob_end_clean(); header('Content-Type: application/pdf'); header('Content-Disposition: attachment; filename="' . $name . '"'); header('Content-Length: ' . strlen($data)); echo $data; exit; }
+$r->get('/report-schedules', fn() => ['schedules' => array_map('schedRow', all('SELECT * FROM report_schedules WHERE user_id=? ORDER BY id DESC', [uid()])), 'email' => (string)val('SELECT email FROM users WHERE id=?', [uid()]), 'saved' => array_map(fn($x) => ['id' => (int)$x['id'], 'name' => $x['name']], all('SELECT id, name FROM saved_reports WHERE user_id=? ORDER BY name', [uid()]))]);
+$r->post('/report-schedules', function () { $u = uid(); if ((int)val('SELECT COUNT(*) FROM report_schedules WHERE user_id=?', [$u]) >= 20) throw new ApiError('Máximo 20 informes programados'); $d = schedInput($u); $id = insert('report_schedules', $d + ['user_id' => $u, 'active' => 1, 'created_at' => now()]); return schedRow(one('SELECT * FROM report_schedules WHERE id=?', [$id])); });
+$r->put('/report-schedules/{id}', function ($p) { $u = uid(); $s = one('SELECT * FROM report_schedules WHERE id=? AND user_id=?', [(int)$p['id'], $u]); if (!$s) throw new ApiError('No encontrado', 404); $d = schedInput($u, $s); if (array_key_exists('active', body())) $d['active'] = inp('active') ? 1 : 0;
+    q('UPDATE report_schedules SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($d))) . ' WHERE id=?', [...array_values($d), $s['id']]); return schedRow(one('SELECT * FROM report_schedules WHERE id=?', [$s['id']])); });
+$r->delete('/report-schedules/{id}', function ($p) { q('DELETE FROM report_schedules WHERE id=? AND user_id=?', [(int)$p['id'], uid()]); return ['ok' => true]; });
+$r->post('/report-schedules/run-due', fn() => ['sent' => Schedules::runDue(uid())]);
+$r->post('/report-schedules/{id}/send', function ($p) { $s = one('SELECT * FROM report_schedules WHERE id=? AND user_id=?', [(int)$p['id'], uid()]); if (!$s) throw new ApiError('No encontrado', 404); [$ok, $msg] = Schedules::send($s); return ['ok' => $ok, 'message' => $msg]; });
+$r->get('/report-schedules/{id}/pdf', function ($p) { $s = one('SELECT * FROM report_schedules WHERE id=? AND user_id=?', [(int)$p['id'], uid()]); if (!$s) throw new ApiError('No encontrado', 404); [$f, $pdf] = Schedules::build($s); pdfOut($f, $pdf); });
+/** Descarga directa de un PDF (resumen mensual o un informe del constructor, sin programar nada). */
+$r->post('/reports/pdf', function () { $u = uid(); $date = date('Y-m-d');
+    if ((string)inp('kind') === 'builder') pdfOut("finplanner-informe-$date.pdf", ReportPdf::builder($u, (array)inp('cfg', []), mb_substr(trim((string)inp('title')), 0, 120)));
+    $m = preg_match('/^\d{4}-\d{2}$/', (string)inp('month')) ? (string)inp('month') : date('Y-m'); pdfOut("finplanner-resumen-$m.pdf", ReportPdf::summary($u, $m)); });
 // ---------- Hogar: miembros con acceso propio (administrador / editor / visor) ----------
 const HH_ROLES = ['editor', 'viewer'];
 $r->get('/household', function () {

@@ -45,6 +45,7 @@ function migrate(PDO $pdo): void {
     try { $pdo->query('SELECT id FROM goal_contrib LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE goal_contrib (id ' . ($mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT') . ', user_id INTEGER NOT NULL, goal_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, amount BIGINT NOT NULL, note VARCHAR(200), created_at VARCHAR(25) NOT NULL)'); }
     try { $pdo->query('SELECT id FROM health_log LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE health_log (id ' . ($mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT') . ', user_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, score INTEGER NOT NULL, control INTEGER NOT NULL, growth INTEGER NOT NULL, resilience INTEGER NOT NULL)'); }
     $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT'; $tx = $mysql ? 'LONGTEXT' : 'TEXT';
+    try { $pdo->query('SELECT frequency FROM report_schedules LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE report_schedules (id ' . $pk . ', user_id INTEGER NOT NULL, name VARCHAR(160) NOT NULL, source VARCHAR(10) NOT NULL DEFAULT \'summary\', saved_id INTEGER, frequency VARCHAR(10) NOT NULL DEFAULT \'monthly\', dow INTEGER NOT NULL DEFAULT 1, dom INTEGER NOT NULL DEFAULT 1, recipients ' . $tx . ', attach_pdf INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1, last_sent VARCHAR(10), last_status VARCHAR(200), created_at VARCHAR(25) NOT NULL)'); $pdo->exec('CREATE INDEX idx_rsched_user ON report_schedules(user_id)'); }
     try { $pdo->query('SELECT private_for FROM accounts LIMIT 1'); } catch (Throwable $e) { $pdo->exec('ALTER TABLE accounts ADD COLUMN private_for INTEGER'); }
     try { $pdo->query('SELECT paid_by FROM split_expenses LIMIT 1'); } catch (Throwable $e) {
         $pdo->exec('CREATE TABLE split_expenses (id ' . $pk . ', owner_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, description VARCHAR(200) NOT NULL, amount BIGINT NOT NULL, paid_by INTEGER NOT NULL, shares ' . $tx . ' NOT NULL, category VARCHAR(80), note ' . $tx . ', created_by INTEGER NOT NULL, created_at VARCHAR(25) NOT NULL)'); $pdo->exec('CREATE INDEX idx_split_owner ON split_expenses(owner_id, date)');
@@ -166,7 +167,7 @@ function household(?int $actor = null): array {
     return $cache[$actor] = $m ? ['owner' => (int)$m['owner_id'], 'role' => $m['role']] : ['owner' => $actor, 'role' => 'admin'];
 }
 /** Rutas que solo puede usar el administrador del hogar (conexiones, respaldos, accesos, IA, migración…). */
-const ADMIN_ONLY = '#^/(share|connections|backup|data/|migration|household|ai/(settings|test)|quotes/settings|import/batches|sync)#';
+const ADMIN_ONLY = '#^/(share|connections|backup|data/|migration|household|report-schedules|ai/(settings|test)|quotes/settings|import/batches|sync)#';
 /** Dueño de los datos con los que trabaja esta sesión; además aplica el rol (visor: solo lectura; editor: sin funciones de administración). */
 function uid(): int {
     $h = household(); if ($h['role'] === 'admin') return $h['owner'];

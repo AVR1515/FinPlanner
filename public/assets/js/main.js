@@ -104,6 +104,7 @@ function renderShell() {
     b.disabled = false; b.classList.remove('spinning');
   };
   $('#refresh').onclick = () => doSync(false);
+  if (!state.household || state.household.role === 'admin') { const td = new Date().toISOString().slice(0, 10); if (localStorage.fp_rs_run !== td) { localStorage.fp_rs_run = td; post('/report-schedules/run-due').catch(() => {}); } }
   if (!state.household || state.household.role === 'admin') get('/sync/status').then((s) => { $('#refresh').title = `Actualizar cuentas conectadas · última: ${ago(s.last_sync)}`; if (s.connections) doSync(true); }).catch(() => {});
   $('#gsearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') location.hash = '#/transactions?q=' + encodeURIComponent(e.target.value); });
   const setIcon = () => { $('#theme').innerHTML = icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon'); }; setIcon();

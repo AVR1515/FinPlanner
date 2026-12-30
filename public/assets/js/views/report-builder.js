@@ -1,6 +1,7 @@
 import { get, post, put, state, esc, icon, money, fmtDate, monthLabel, toast, modal, formData, empty } from '../core.js';
 import { barChart, lineChart, donutBlock, stackedArea, treemap, PALETTE } from '../charts.js';
 import { findings, findingsHTML } from './report-insights.js';
+import { downloadPdf } from './schedules.js';
 
 const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const RANGES = [['month', 'Este mes'], ['last_month', 'Mes pasado'], ['quarter', 'Este trimestre'], ['ytd', 'Este año'], ['last3', 'Últimos 3 meses'], ['last6', 'Últimos 6 meses'], ['last12', 'Últimos 12 meses'], ['last_year', 'Año pasado'], ['all', 'Todo'], ['custom', 'Personalizado']];
@@ -34,7 +35,7 @@ export async function renderBuilder(el, cfg, saved) {
   const sel = (key, opts, extra = '') => `<select class="input" data-k="${key}" ${extra}>${opts.map(([v, l]) => `<option value="${v}" ${String(f[key]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const frame = () => {
     el.innerHTML = `<div class="page-head"><div style="display:flex;gap:12px;align-items:center"><a class="btn icon-only" href="#/reports" title="Volver">${icon('chevron-left')}</a><div><h1>${esc(name || 'Constructor de informes')}</h1><p>Elige qué medir, cómo agrupar y comparar. La vista previa se actualiza sola.</p></div></div>
-      <div class="actions"><button class="btn" id="csv">${icon('download', 'sm')} CSV</button><button class="btn" id="prt">${icon('printer', 'sm')} Imprimir</button><button class="btn primary" id="sv">${icon('check', 'sm')} ${id ? 'Guardar cambios' : 'Guardar plantilla'}</button></div></div>
+      <div class="actions"><button class="btn" id="pdf">${icon('file-text', 'sm')} PDF</button><button class="btn" id="csv">${icon('download', 'sm')} CSV</button><button class="btn" id="prt">${icon('printer', 'sm')} Imprimir</button><button class="btn primary" id="sv">${icon('check', 'sm')} ${id ? 'Guardar cambios' : 'Guardar plantilla'}</button></div></div>
     <div class="rb"><aside class="rb-cfg"><details class="rb-m" open><summary class="btn rb-tg">${icon('settings', 'sm')} Configuración</summary><div class="card pad rb-pan">
       <div class="rb-sec"><div class="label">Plantillas rápidas</div><select class="input" id="pre"><option value="">Elegir una plantilla…</option>${PRESETS.map((p, i) => `<option value="${i}">${p.n}</option>`).join('')}</select></div>
       <div class="rb-sec"><div class="label">Qué medir</div><div class="tabs" id="flow">${[['expense', 'Gastos'], ['income', 'Ingresos'], ['both', 'Neto']].map(([k, l]) => `<button type="button" data-flow="${k}" class="${f.flow === k ? 'active' : ''}">${l}</button>`).join('')}</div><div style="margin-top:8px">${sel('metric', METRICS)}</div></div>
@@ -72,7 +73,7 @@ export async function renderBuilder(el, cfg, saved) {
     el.querySelectorAll('[data-acc]').forEach((c) => (c.onchange = () => { const v = +c.dataset.acc; f.account_ids = c.checked ? [...f.account_ids, v] : f.account_ids.filter((x) => x !== v); later(); }));
     el.querySelectorAll('[data-cat]').forEach((c) => (c.onchange = () => { const v = +c.dataset.cat; f.category_ids = c.checked ? [...f.category_ids, v] : f.category_ids.filter((x) => x !== v); later(); }));
     el.querySelector('#pre').onchange = (e) => { if (e.target.value === '') return; Object.assign(f, defCfg(), PRESETS[+e.target.value].c); [f.from, f.to] = rangeDates(f.range); name = name || ''; frame(); load(); };
-    el.querySelector('#csv').onclick = csv; el.querySelector('#prt').onclick = () => print(); el.querySelector('#sv').onclick = save;
+    el.querySelector('#pdf').onclick = (e) => downloadPdf({ kind: 'builder', cfg: f, title: name }, e.currentTarget); el.querySelector('#csv').onclick = csv; el.querySelector('#prt').onclick = () => print(); el.querySelector('#sv').onclick = save;
   };
   const paintCharts = () => el.querySelectorAll('[data-chart]').forEach((b) => b.classList.toggle('on', b.dataset.chart === f.chart));
   const csv = () => { if (!r) return; const T = table(); const rows = [T.head, ...T.rows.map((x) => x.csv)]; const blob = new Blob(['\ufeff' + rows.map((x) => x.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'finplanner-informe.csv'; a.click(); };

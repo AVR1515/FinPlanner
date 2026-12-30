@@ -3,6 +3,7 @@ import { renderAnnual } from './annual.js';
 import { renderHousehold } from './household.js';
 import { findings, findingsHTML } from './report-insights.js';
 import { renderBuilder } from './report-builder.js';
+import { render as renderSchedules } from './schedules.js';
 import { renderTaxTags } from './taxtags.js';
 import { renderMonthPdf } from './monthpdf.js';
 import { donutBlock, barChart, lineChart, PALETTE } from '../charts.js';
@@ -16,6 +17,7 @@ const PRESETS = [
   { slug: 'income-expense', title: 'Ingresos y gastos', desc: 'Compara ingresos y gastos', icon: 'arrow-left-right', color: '#0ea5e9', view: 'incexp', cfg: { flow: 'both', group: 'month', range: 'last12' } },
   { slug: 'networth', title: 'Patrimonio', desc: 'Tu patrimonio neto en el tiempo', icon: 'landmark', color: '#a855f7', view: 'networth', cfg: { range: 'last12' } },
   { slug: 'month-pdf', title: 'Reporte mensual (PDF)', desc: 'Una página para guardar o imprimir', icon: 'file-text', color: '#ec4899', view: 'monthpdf', cfg: {} },
+  { slug: 'schedules', title: 'Informes programados', desc: 'Recíbelos por correo con PDF', icon: 'mail', color: '#8b5cf6', view: 'schedules', cfg: {} },
   { slug: 'share', title: 'Compartir con la familia', desc: 'Enlace de solo lectura y accesos', icon: 'link', color: '#0ea5e9', view: 'share', cfg: {} },
   { slug: 'annual', title: 'Resumen anual', desc: 'Tu año completo y vs. el anterior', icon: 'calendar', color: '#f59e0b', view: 'annual', cfg: {} },
   { slug: 'tax-tags', title: 'Impuestos por etiquetas', desc: 'Deducciones marcadas y exportación', icon: 'tag', color: '#14b8a6', view: 'taxtags', cfg: {} },
@@ -50,6 +52,7 @@ export async function render(el, { sub }) {
   const [a, b] = [sub[0], sub[1]];
   if (!a) return home(el);
   if (a === 'month-pdf') return renderMonthPdf(el, b || '');
+  if (a === 'schedules') return renderSchedules(el);
   if (a === 'builder') return renderBuilder(el, null, null);
   if (a === 'share') return renderHousehold(el);
   if (a === 'annual') return renderAnnual(el, b ? +b : new Date().getFullYear());

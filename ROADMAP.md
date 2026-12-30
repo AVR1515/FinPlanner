@@ -307,3 +307,8 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Comparación: período anterior, mismo período del año pasado o un rango propio, con barras dobles, diferencia en dólares y variación %.
 - Gráficos: barras, columnas, línea, área apilada, dona, mapa (treemap) y tabla; 8 plantillas rápidas; guardar/reabrir como plantilla, CSV, imprimir y Excel; tarjeta de Hallazgos.
 - API: `/reports/run` acepta `metric`, `compare_mode` (prev/year/custom), `compare_from/to` y devuelve el detalle de la comparación.
+
+## Hito 41 — Informes programados con PDF
+- Generador de PDF propio (sin librerías) y dos documentos: el **resumen mensual** (KPIs, hallazgos, a dónde se fue el dinero vs. mes anterior, plan de gastos, últimos 6 meses, metas, próximos pagos) y cualquier **informe del constructor** (KPIs, hallazgos, barras con comparación, evolución mensual, tabla de detalle).
+- Informes → Informes programados: envíos semanales o mensuales por correo (hasta 5 destinatarios, PDF adjunto opcional) de lo que elijas; «Enviar ahora», descargar el PDF, pausar y ver el último resultado. Botón PDF también en el constructor.
+- Envío con `php api/cron/reports.php` (cron diario) o, si no hay cron, al abrir la app (una vez al día). Si faltó un envío se manda una sola vez al volver.
