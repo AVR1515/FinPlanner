@@ -224,3 +224,6 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 ## Hito 23 — Metas y Salud financiera
 - Metas: estado (en camino/atrasada/lograda), KPIs, historial de aportes (tabla `goal_contrib`), proyección vs. ritmo necesario, hitos 25/50/75/100 %.
 - Salud financiera: indicadores clave con objetivo y faltante (fondo de emergencia, tasa de ahorro, deuda/activos, uso de crédito, cumplimiento del plan), historial diario del puntaje (`health_log`), tendencia de patrimonio a 12 meses.
+
+## Plan por fases (15 funciones nuevas)
+Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulador.
