@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS accounts (
   institution VARCHAR(120),
   currency VARCHAR(3) NOT NULL DEFAULT 'USD',
   opening_balance BIGINT NOT NULL DEFAULT 0,
+  credit_limit BIGINT NOT NULL DEFAULT 0,
+  apr INTEGER NOT NULL DEFAULT 0,
   closed INTEGER NOT NULL DEFAULT 0,
   hidden INTEGER NOT NULL DEFAULT 0,
   sort INTEGER NOT NULL DEFAULT 0,
@@ -60,6 +62,17 @@ CREATE TABLE IF NOT EXISTS transactions (
   tags VARCHAR(300),
   reviewed INTEGER NOT NULL DEFAULT 1,
   excluded INTEGER NOT NULL DEFAULT 0,
+  flagged INTEGER NOT NULL DEFAULT 0,
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tx_files (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  transaction_id INTEGER NOT NULL,
+  name VARCHAR(190) NOT NULL,
+  mime VARCHAR(100) NOT NULL,
+  size INTEGER NOT NULL,
+  data {TEXT} NOT NULL,
   created_at VARCHAR(25) NOT NULL
 );
 CREATE INDEX idx_tx_user_date ON transactions(user_id, date);

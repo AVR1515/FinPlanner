@@ -75,6 +75,14 @@ t('ajustar saldo deja el saldo exacto', $bl['adjusted'] === 1 && array_column($s
 t('pegar cuentas de Simplifi: crea las que faltan y ajusta saldos exactos', $pa['created'] === 4 && $pa['adjusted'] === 1 && $bb['Checking'] === 50000 && $bb['FEDERAL HOUSING ADMINISTR'] === -13804495 && $bb['Casa'] === 14000000, json_encode([$pa, $bb]));
 [, $ru] = call('POST', '/migration/rules', ['apply' => 1]); [, $ru2] = call('POST', '/migration/rules', ['apply' => 1]); t('aprender reglas es idempotente', $ru['created'] >= 1 && $ru2['created'] === 0);
 [, $bu] = call('POST', '/migration/budget', ['months' => 6]); [, $bu2] = call('POST', '/migration/budget', ['months' => 6]); t('generar plan es idempotente', $bu['created'] >= 1 && $bu2['created'] === 0);
+[, $anyTx] = call('GET', '/transactions?limit=1'); $tid = $anyTx['rows'][0]['id'];
+call('PUT', '/transactions/' . $tid, ['flagged' => 1, 'excluded' => 1, 'reviewed' => 0, 'check_no' => '1234']);
+[, $tg] = call('GET', '/transactions/' . $tid); t('editar transacción: marca, excluir, revisada y cheque', $tg['flagged'] == 1 && $tg['excluded'] == 1 && $tg['reviewed'] == 0 && $tg['check_no'] === '1234');
+$png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+[, $up] = call('POST', '/transactions/' . $tid . '/files', ['name' => 'recibo.png', 'mime' => 'image/png', 'data' => $png]); [, $fl] = call('GET', '/transactions/' . $tid . '/files');
+[$bc] = call('POST', '/transactions/' . $tid . '/files', ['name' => 'x.exe', 'mime' => 'application/x-msdownload', 'data' => $png]);
+t('adjuntos: subir, listar y rechazar tipos no permitidos', !empty($up['id']) && count($fl) === 1 && $fl[0]['name'] === 'recibo.png' && $bc >= 400);
+[, $ai] = call('GET', '/accounts/insights'); t('insights de cuentas: serie de 12 meses por cuenta', count($ai['accounts']) >= 1 && count($ai['accounts'][0]['series']) === 12);
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);
 [, $bd] = call('GET', '/budget?month=' . date('Y-m')); $row = null; foreach ($bd['categories'] as $c) if ($c['category_id'] == $food['id']) $row = $c;

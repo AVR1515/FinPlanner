@@ -120,10 +120,25 @@ $r->get('/bootstrap', function () {
 });
 
 // ---------- Accounts ----------
-$acctFields = ['name', 'type', 'institution', 'currency', 'closed', 'hidden', 'notes'];
+$acctFields = ['name', 'type', 'institution', 'currency', 'closed', 'hidden', 'notes', 'credit_limit', 'apr'];
+$r->get('/accounts/insights', function () {
+    $u = uid(); $accts = Finance::balances($u); $today = date('Y-m-d'); $out = [];
+    $months = []; for ($i = 11; $i >= 0; $i--) $months[] = date('Y-m-t', strtotime(date('Y-m-01') . " -$i months"));
+    foreach ($accts as $a) {
+        $id = (int)$a['id']; $bal = (int)$a['balance'];
+        $tx = all('SELECT date, amount FROM transactions WHERE user_id=? AND account_id=? AND date>? ORDER BY date DESC', [$u, $id, $months[0]]);
+        $series = []; foreach ($months as $m) { $after = 0; foreach ($tx as $t) if ($t['date'] > $m) $after += (int)$t['amount']; $series[] = $bal - $after; }
+        $series[11] = $bal; $d30 = date('Y-m-d', strtotime('-30 days')); $in = 0; $outv = 0; $n30 = 0;
+        foreach ($tx as $t) if ($t['date'] >= $d30) { $n30++; if ($t['amount'] > 0) $in += $t['amount']; else $outv += -$t['amount']; }
+        $last = val('SELECT MAX(date) FROM transactions WHERE account_id=?', [$id]);
+        $limit = (int)($a['credit_limit'] ?? 0); $apr = (int)($a['apr'] ?? 0); $util = ($a['type'] === 'credit' && $limit > 0 && $bal < 0) ? round(-$bal / $limit * 100, 1) : null;
+        $out[] = ['id' => $id, 'series' => $series, 'in30' => $in, 'out30' => $outv, 'n30' => $n30, 'last' => $last, 'stale' => !$a['closed'] && $bal !== 0 && in_array($a['type'], ['checking', 'savings', 'credit', 'cash'], true) && $a['tx_count'] > 0 && $last && $last < date('Y-m-d', strtotime('-45 days')), 'utilization' => $util, 'monthly_interest' => ($bal < 0 && $apr > 0) ? (int)round(-$bal * $apr / 10000 / 12) : 0, 'change_12m' => $bal - $series[0]];
+    }
+    return ['accounts' => $out];
+});
 $r->post('/accounts', function () {
     $u = uid(); $b = body(); if (trim((string)($b['name'] ?? '')) === '') throw new ApiError('Nombre requerido');
-    $id = insert('accounts', ['user_id' => $u, 'name' => trim($b['name']), 'type' => $b['type'] ?? 'checking', 'institution' => $b['institution'] ?? null, 'currency' => $b['currency'] ?? 'USD', 'opening_balance' => (int)($b['opening_balance'] ?? 0), 'notes' => $b['notes'] ?? null, 'created_at' => now()]);
+    $id = insert('accounts', ['user_id' => $u, 'name' => trim($b['name']), 'type' => $b['type'] ?? 'checking', 'institution' => $b['institution'] ?? null, 'currency' => $b['currency'] ?? 'USD', 'opening_balance' => (int)($b['opening_balance'] ?? 0), 'credit_limit' => (int)($b['credit_limit'] ?? 0), 'apr' => (int)($b['apr'] ?? 0), 'notes' => $b['notes'] ?? null, 'created_at' => now()]);
     Finance::snapshot($u); return ['id' => $id];
 });
 $r->put('/accounts/{id}', function ($p) use ($acctFields) {
@@ -138,7 +153,7 @@ $r->delete('/accounts/{id}', function ($p) {
     $u = uid(); $id = (int)$p['id']; if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$id, $u])) throw new ApiError('No encontrada', 404);
     q('UPDATE transactions SET transfer_id=NULL WHERE user_id=? AND transfer_id IN (SELECT id FROM transactions WHERE account_id=?)', [$u, $id]);
     q('DELETE FROM splits WHERE transaction_id IN (SELECT id FROM transactions WHERE account_id=?)', [$id]);
-    q('DELETE FROM transactions WHERE account_id=?', [$id]); q('DELETE FROM investment_tx WHERE account_id=?', [$id]); q('DELETE FROM accounts WHERE id=?', [$id]);
+    q('DELETE FROM tx_files WHERE transaction_id IN (SELECT id FROM transactions WHERE account_id=?)', [$id]); q('DELETE FROM transactions WHERE account_id=?', [$id]); q('DELETE FROM investment_tx WHERE account_id=?', [$id]); q('DELETE FROM accounts WHERE id=?', [$id]);
     Finance::snapshot($u); return ['ok' => true];
 });
 
@@ -192,6 +207,21 @@ $r->get('/transactions/insights', function () {
     $top = fn($a) => array_slice(array_values((function ($a) { uasort($a, fn($x, $y) => $y['total'] <=> $x['total']); return $a; })($a)), 0, 10);
     return ['count' => $n, 'income' => $inc, 'expense' => $exp, 'avg_expense' => $ne ? (int)round($exp / $ne) : 0, 'months' => array_values($mon), 'payees' => $top($pay), 'categories' => $top($cat), 'biggest' => $big, 'dow' => array_values($dows), 'duplicates' => array_slice($dl, 0, 15)];
 });
+$r->get('/transactions/{id}/files', function ($p) { $u = uid(); return all('SELECT id, name, mime, size, created_at FROM tx_files WHERE user_id=? AND transaction_id=? ORDER BY id', [$u, (int)$p['id']]); });
+$r->post('/transactions/{id}/files', function ($p) {
+    $u = uid(); $b = body(); if (!one('SELECT id FROM transactions WHERE id=? AND user_id=?', [$p['id'], $u])) throw new ApiError('No encontrada', 404);
+    $raw = base64_decode((string)($b['data'] ?? ''), true); if ($raw === false || $raw === '') throw new ApiError('Archivo inválido');
+    if (strlen($raw) > 3 * 1024 * 1024) throw new ApiError('El archivo supera 3 MB');
+    if ((int)val('SELECT COUNT(*) FROM tx_files WHERE user_id=? AND transaction_id=?', [$u, (int)$p['id']]) >= 10) throw new ApiError('Máximo 10 archivos por transacción');
+    $mime = in_array($b['mime'] ?? '', ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'], true) ? $b['mime'] : null; if (!$mime) throw new ApiError('Solo imágenes o PDF');
+    $name = preg_replace('/[^\w.\- ()]+/u', '_', mb_substr((string)($b['name'] ?? 'archivo'), 0, 120));
+    return ['id' => insert('tx_files', ['user_id' => $u, 'transaction_id' => (int)$p['id'], 'name' => $name, 'mime' => $mime, 'size' => strlen($raw), 'data' => base64_encode($raw), 'created_at' => now()])];
+});
+$r->get('/files/{id}', function ($p) {
+    $u = uid(); $f = one('SELECT * FROM tx_files WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$f) throw new ApiError('No encontrado', 404);
+    header('Content-Type: ' . $f['mime']); header('X-Content-Type-Options: nosniff'); header('Content-Disposition: inline; filename="' . str_replace('"', '', $f['name']) . '"'); header("Content-Security-Policy: sandbox"); echo base64_decode($f['data']); exit;
+});
+$r->delete('/files/{id}', function ($p) { q('DELETE FROM tx_files WHERE id=? AND user_id=?', [$p['id'], uid()]); return ['ok' => true]; });
 $r->get('/transactions/{id}', function ($p) { $u = uid(); $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$t) throw new ApiError('No encontrada', 404); $t['splits'] = all('SELECT * FROM splits WHERE transaction_id=?', [$t['id']]); if ($t['transfer_id']) $t['transfer_account_id'] = val('SELECT account_id FROM transactions WHERE id=?', [$t['transfer_id']]); return $t; });
 function saveSplits(int $txId, array $splits): void { q('DELETE FROM splits WHERE transaction_id=?', [$txId]); foreach ($splits as $s) insert('splits', ['transaction_id' => $txId, 'category_id' => !empty($s['category_id']) ? (int)$s['category_id'] : null, 'amount' => (int)$s['amount'], 'memo' => $s['memo'] ?? null]); }
 $r->post('/transactions', function () {
@@ -213,7 +243,7 @@ $r->post('/transactions', function () {
 $r->put('/transactions/{id}', function ($p) {
     $u = uid(); $b = body(); $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$t) throw new ApiError('No encontrada', 404);
     $d = [];
-    foreach (['account_id' => 'i', 'date' => 's', 'amount' => 'i', 'payee' => 's', 'memo' => 's', 'check_no' => 's', 'status' => 's', 'tags' => 's', 'reviewed' => 'i', 'excluded' => 'i'] as $k => $ty) if (array_key_exists($k, $b)) $d[$k] = $ty === 'i' ? (int)$b[$k] : ($b[$k] === '' ? null : $b[$k]);
+    foreach (['account_id' => 'i', 'date' => 's', 'amount' => 'i', 'payee' => 's', 'memo' => 's', 'check_no' => 's', 'status' => 's', 'tags' => 's', 'reviewed' => 'i', 'excluded' => 'i', 'flagged' => 'i'] as $k => $ty) if (array_key_exists($k, $b)) $d[$k] = $ty === 'i' ? (int)$b[$k] : ($b[$k] === '' ? null : $b[$k]);
     if (array_key_exists('category_id', $b)) $d['category_id'] = $b['category_id'] ? (int)$b['category_id'] : null;
     if (isset($b['splits'])) { $d['is_split'] = $b['splits'] ? 1 : 0; if ($b['splits']) $d['category_id'] = null; saveSplits((int)$t['id'], $b['splits']); }
     if ($d) q('UPDATE transactions SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($d))) . ' WHERE id=?', [...array_values($d), $t['id']]);
@@ -222,7 +252,7 @@ $r->put('/transactions/{id}', function ($p) {
 });
 $r->delete('/transactions/{id}', function ($p) {
     $u = uid(); $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$t) throw new ApiError('No encontrada', 404);
-    foreach (array_filter([$t['id'], $t['transfer_id']]) as $id) { q('DELETE FROM splits WHERE transaction_id=?', [$id]); q('DELETE FROM transactions WHERE id=? AND user_id=?', [$id, $u]); }
+    foreach (array_filter([$t['id'], $t['transfer_id']]) as $id) { q('DELETE FROM splits WHERE transaction_id=?', [$id]); q('DELETE FROM tx_files WHERE transaction_id=? AND user_id=?', [$id, $u]); q('DELETE FROM transactions WHERE id=? AND user_id=?', [$id, $u]); }
     return ['ok' => true];
 });
 $r->post('/transactions/bulk', function () {

@@ -67,7 +67,7 @@ export async function render(el, { query }) {
     const th = e.target.closest('[data-sort]'); if (th) { f.dir = f.sort === th.dataset.sort && f.dir === 'desc' ? 'asc' : 'desc'; f.sort = th.dataset.sort; load(); return; }
     const tb = e.target.closest('#tabs button'); if (tb) { f.type = tb.dataset.t; load(); return; }
     const qc = e.target.closest('[data-q]'); if (qc) { const k = qc.dataset.q; if (k === 'range') { f.range = f.range === 'month' ? 'all' : 'month'; } else f[k] = f[k] ? '' : '1'; load(); return; }
-    const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('input,button')) openTxForm({ id: tr.dataset.id, onSaved: async () => { const { refreshState } = await import('../core.js'); await refreshState(); drawPanel(); load(); } });
+    const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('input,button')) openTxForm({ id: tr.dataset.id, ids: rows.map((x) => x.id), onSaved: async () => { const { refreshState } = await import('../core.js'); await refreshState(); drawPanel(); load(); } });
   });
   $('#all').onchange = (e) => { rows.forEach((t) => (e.target.checked ? sel.add(t.id) : sel.delete(t.id))); draw(); };
   const bulkDo = async (b, msg) => { await post('/transactions/bulk', { ids: [...sel], ...b }); toast(msg); sel.clear(); load(); };
