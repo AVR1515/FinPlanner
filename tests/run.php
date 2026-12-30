@@ -93,6 +93,14 @@ call('POST', '/recurring', ['kind' => 'income', 'name' => 'Nómina', 'amount' =>
 call('POST', '/recurring', ['kind' => 'bill', 'name' => 'Renta', 'amount' => 90000, 'frequency' => 'monthly', 'next_date' => date('Y-m-d', strtotime('+5 days')), 'account_id' => $chk['id'], 'active' => 1]);
 [, $fc] = call('GET', '/forecast?days=60&min=' . ($chk['balance'] + 1000000));
 t('pronóstico: 3 escenarios, eventos y alerta de saldo mínimo', count($fc['series']['expected']) === 61 && count($fc['events']) >= 3 && $fc['series']['cautious'][60] <= $fc['series']['expected'][60] && $fc['series']['expected'][60] <= $fc['series']['optimistic'][60] && $fc['first_below'] !== null, json_encode([$fc['start'], $fc['daily_spend'], count($fc['events'])]));
+[, $dA] = call('POST', '/transactions', ['account_id' => $chk['id'], 'date' => date('Y-m-d'), 'amount' => -4321, 'payee' => 'Café Prueba Dup']);
+[, $dB] = call('POST', '/transactions', ['account_id' => $chk['id'], 'date' => date('Y-m-d'), 'amount' => -4321, 'payee' => 'CAFE PRUEBA DUP', 'category_id' => null, 'memo' => 'nota extra']);
+[, $dg] = call('GET', '/duplicates'); $grp = null; foreach ($dg['groups'] as $g) if (in_array($dA['id'], array_column($g['rows'], 'id'))) $grp = $g;
+[, $mg] = call('POST', '/duplicates/merge', ['keep' => $dA['id'], 'remove' => [$dB['id']]]); [, $kept] = call('GET', '/transactions/' . $dA['id']); [$gone] = call('GET', '/transactions/' . $dB['id']);
+t('duplicados: detecta, fusiona y copia la nota al conservado', $grp !== null && $mg['removed'] === 1 && $kept['memo'] === 'nota extra' && $gone === 404, json_encode([$grp !== null, $mg]));
+[, $dC] = call('POST', '/transactions', ['account_id' => $chk['id'], 'date' => date('Y-m-d'), 'amount' => -7777, 'payee' => 'Igual Real']); call('POST', '/transactions', ['account_id' => $chk['id'], 'date' => date('Y-m-d'), 'amount' => -7777, 'payee' => 'Igual Real']);
+[, $d2] = call('GET', '/duplicates'); $g2 = null; foreach ($d2['groups'] as $g) if (in_array($dC['id'], array_column($g['rows'], 'id'))) $g2 = $g; call('POST', '/duplicates/dismiss', ['key' => $g2['key']]); [, $d3] = call('GET', '/duplicates');
+t('duplicados: descartar un grupo lo oculta', $g2 !== null && $d3['count'] === $d2['count'] - 1);
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);

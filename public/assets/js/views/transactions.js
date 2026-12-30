@@ -1,6 +1,7 @@
 import { state, get, post, put, qs, esc, icon, money, moneyCls, fmtDate, catOptions, accountOptions, empty, toast, confirmBox, debounce, download, today, loading, monthLabel, typeLabel } from '../core.js';
 import { openTxForm } from './txform.js';
 import { renderInsights } from './transactions-insights.js';
+import { openDuplicates } from './duplicates.js';
 import { accountsPanelHTML, bindAccountsPanel } from './acctpanel.js';
 
 export async function render(el, { query }) {
@@ -11,7 +12,7 @@ export async function render(el, { query }) {
     switch (f.range) { case 'month': return [`${y}-${p(m + 1)}-01`, '']; case 'last': return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))]; case '90': return [iso(new Date(Date.now() - 90 * 864e5)), '']; case 'year': return [`${y}-01-01`, '']; case 'custom': return [f.from, f.to]; default: return ['', '']; }
   };
   el.innerHTML = `<div class="with-panel"><div id="panel"></div><div style="min-width:0">
-    <div class="page-head" style="margin-bottom:14px"><h1>Transacciones</h1><div class="actions"><button class="btn" id="insb">${icon('bar-chart', 'sm')} Análisis</button><button class="btn" id="exp">${icon('download', 'sm')} CSV</button><a class="btn" href="#/settings/import">${icon('upload', 'sm')} Importar</a></div></div>
+    <div class="page-head" style="margin-bottom:14px"><h1>Transacciones</h1><div class="actions"><button class="btn" id="dupb">${icon('copy', 'sm')} Duplicados <span class="chip warn" id="dupn" style="display:none"></span></button><button class="btn" id="insb">${icon('bar-chart', 'sm')} Análisis</button><button class="btn" id="exp">${icon('download', 'sm')} CSV</button><a class="btn" href="#/settings/import">${icon('upload', 'sm')} Importar</a></div></div>
     <div class="tabs" id="tabs" style="margin-bottom:14px"><button data-t="">Todas</button><button data-t="expense">Gastos</button><button data-t="income">Ingresos</button><button data-t="transfer">Transferencias</button></div>
     <div id="ins" style="display:none;margin-bottom:14px"></div>
     <div class="card pad" id="hdr" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"></div>
@@ -77,6 +78,9 @@ export async function render(el, { query }) {
   $('#bulkex').onclick = () => bulkDo({ action: 'excluded', value: 1 }, 'Excluidas de informes');
   $('#bulkdel').onclick = async () => { if (await confirmBox(`¿Eliminar ${sel.size} transacciones?`)) bulkDo({ action: 'delete' }, 'Eliminadas'); };
   $('#new').onclick = () => openTxForm({ account_id: f.account_id, onSaved: async () => { const { refreshState } = await import('../core.js'); await refreshState(); drawPanel(); load(); } });
+  const dupCount = (n) => { const c = $('#dupn'); c.style.display = n ? '' : 'none'; c.textContent = n; };
+  get('/duplicates').then((r) => dupCount(r.count)).catch(() => {});
+  $('#dupb').onclick = () => openDuplicates((n) => { dupCount(n); load(); });
   $('#insb').onclick = () => { f.insOpen = !f.insOpen; $('#ins').style.display = f.insOpen ? 'block' : 'none'; $('#insb').classList.toggle('primary', f.insOpen); if (f.insOpen) renderInsights($('#ins'), f.prm || {}); };
   $('#exp').onclick = () => download('/export/csv' + qs({ account_id: f.account_id }));
   $('#q').addEventListener('input', debounce((e) => { f.q = e.target.value; load(); }, 300));

@@ -232,3 +232,8 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Pronóstico (Facturas e ingresos → Pronóstico): saldo diario a 30–180 días en 3 escenarios, saldo mínimo con alerta de fecha de riesgo, movimientos programados con saldo posterior (`GET /forecast`).
 - Simulador «¿Qué pasa si…?» (Planificación): cambios de ingreso, ahorro, gasto, pago extra a deudas y compra grande (efectivo o financiada) sobre la trayectoria de patrimonio y el fondo de emergencia (`GET /whatif/base`).
 - Pago de deudas: APR precargado desde la cuenta y fecha estimada de liquidación por estrategia.
+
+## Hito 25 — Fase 2: limpieza y automatización local
+- Fusión de duplicados (Transacciones → Duplicados): detecta misma cuenta/monto con fechas a ±1 día y comercio parecido; conserva una, copia categoría/nota/etiquetas y mueve adjuntos; opción «No son duplicados» (`GET /duplicates`, `POST /duplicates/merge|dismiss`).
+- Entrada rápida en texto libre (botón «Rápida» o tecla Q): interpreta monto, fecha, cuenta, tipo y sugiere categoría por historial.
+- Presupuesto por cheque (Plan de gastos): reparte facturas, metas y gasto planificado entre tus ingresos recurrentes del mes.

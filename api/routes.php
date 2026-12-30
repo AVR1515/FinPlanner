@@ -196,6 +196,28 @@ function txRows(int $u, array $f, bool $withCount = true): array {
     return $res;
 }
 $r->get('/transactions', fn() => txRows(uid(), $_GET));
+function dupGroups(int $u): array {
+    $dis = array_column(all('SELECT dkey FROM dup_dismissed WHERE user_id=?', [$u]), 'dkey', 'dkey');
+    $rows = all('SELECT t.id, t.account_id, t.date, t.amount, t.payee, t.memo, t.category_id, t.reviewed, t.tags, t.status, t.external_id, a.name account_name, c.name category_name FROM transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories c ON c.id=t.category_id WHERE t.user_id=? AND t.transfer_id IS NULL ORDER BY t.account_id, t.amount, t.date, t.id', [$u]);
+    $norm = fn($x) => preg_replace('/[^a-z0-9]+/', '', strtr(mb_strtolower((string)$x), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n'])); $by = []; foreach ($rows as $x) $by[$x['account_id'] . '|' . $x['amount']][] = $x; $groups = [];
+    foreach ($by as $list) {
+        $n = count($list); if ($n < 2) continue; $seen = [];
+        for ($i = 0; $i < $n; $i++) { if (isset($seen[$i])) continue; $g = [$list[$i]];
+            for ($j = $i + 1; $j < $n; $j++) { if (isset($seen[$j])) continue; $a = $list[$i]; $b2 = $list[$j]; if (abs(strtotime($a['date']) - strtotime($b2['date'])) > 86400) continue;
+                $pa = $norm($a['payee']); $pb = $norm($b2['payee']); if ($pa === '' || $pb === '' || $pa === $pb || str_contains($pa, $pb) || str_contains($pb, $pa)) { $g[] = $b2; $seen[$j] = 1; } }
+            if (count($g) > 1) { $key = implode('-', array_column($g, 'id')); if (!isset($dis[$key])) { foreach ($g as &$x) foreach (['id', 'account_id', 'amount', 'reviewed'] as $k) $x[$k] = (int)$x[$k]; unset($x); $groups[] = ['key' => $key, 'same_day' => count(array_unique(array_column($g, 'date'))) === 1, 'rows' => $g]; } } }
+    }
+    usort($groups, fn($a, $b) => strcmp($b['rows'][0]['date'], $a['rows'][0]['date'])); return $groups;
+}
+$r->get('/duplicates', function () { $g = dupGroups(uid()); return ['count' => count($g), 'groups' => array_slice($g, 0, 200)]; });
+$r->post('/duplicates/merge', function () {
+    $u = uid(); $b = body(); $keep = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [(int)($b['keep'] ?? 0), $u]); if (!$keep) throw new ApiError('Transacción a conservar inválida'); $n = 0;
+    foreach ((array)($b['remove'] ?? []) as $rid) { $x = one('SELECT * FROM transactions WHERE id=? AND user_id=? AND id<>?', [(int)$rid, $u, $keep['id']]); if (!$x || $x['account_id'] != $keep['account_id'] || $x['amount'] != $keep['amount']) continue;
+        $fill = []; foreach (['category_id', 'memo', 'tags'] as $k) if (empty($keep[$k]) && !empty($x[$k])) $fill[$k] = $x[$k]; if ($fill) { q('UPDATE transactions SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($fill))) . ' WHERE id=?', [...array_values($fill), $keep['id']]); $keep = array_merge($keep, $fill); }
+        q('UPDATE tx_files SET transaction_id=? WHERE transaction_id=? AND user_id=?', [$keep['id'], $x['id'], $u]); q('DELETE FROM splits WHERE transaction_id=?', [$x['id']]); q('DELETE FROM transactions WHERE id=?', [$x['id']]); $n++; }
+    Finance::snapshot($u); return ['removed' => $n];
+});
+$r->post('/duplicates/dismiss', function () { $u = uid(); $k = substr(preg_replace('/[^0-9\-]/', '', (string)(body()['key'] ?? '')), 0, 120); if ($k !== '') insert('dup_dismissed', ['user_id' => $u, 'dkey' => $k]); return ['ok' => true]; });
 $r->get('/transactions/insights', function () {
     $u = uid(); $f = $_GET; $f['limit'] = 500; $mon = []; $pay = []; $cat = []; $big = []; $dup = []; $n = 0; $exp = 0; $inc = 0; $ne = 0; $dows = array_fill(0, 7, 0);
     for ($off = 0; $off < 20000; $off += 500) {

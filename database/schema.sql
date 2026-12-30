@@ -84,6 +84,11 @@ CREATE TABLE IF NOT EXISTS health_log (
   growth INTEGER NOT NULL,
   resilience INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS dup_dismissed (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  dkey VARCHAR(120) NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tx_files (
   id {PK},
   user_id INTEGER NOT NULL,
