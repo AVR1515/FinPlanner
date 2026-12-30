@@ -220,3 +220,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - Editor de transacción (modal centrado con fondo difuminado): marcar, excluir, revisada, nº de cheque, nota, recurrente, crear regla, seguir reembolso, adjuntos (imagen/PDF, 3 MB) y navegación anterior/siguiente.
 - Cuentas: tendencia a 12 meses, avisos de inactividad, límite/APR/día de pago, resumen de tarjetas (límite, disponible, uso con etiqueta, pagos próximos), gráficos de distribución y deuda.
 - Plan de gastos: detalle por categoría (progreso, últimos 6 meses con promedio y plan, transacciones del mes).
+
+## Hito 23 — Metas y Salud financiera
+- Metas: estado (en camino/atrasada/lograda), KPIs, historial de aportes (tabla `goal_contrib`), proyección vs. ritmo necesario, hitos 25/50/75/100 %.
+- Salud financiera: indicadores clave con objetivo y faltante (fondo de emergencia, tasa de ahorro, deuda/activos, uso de crédito, cumplimiento del plan), historial diario del puntaje (`health_log`), tendencia de patrimonio a 12 meses.
