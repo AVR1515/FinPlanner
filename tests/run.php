@@ -88,6 +88,12 @@ t('adjuntos: subir, listar y rechazar tipos no permitidos', !empty($up['id']) &&
 [, $gs] = call('GET', '/goals'); $gcur = null; foreach ($gs as $x) if ($x['id'] == $gid) $gcur = $x['current'];
 call('DELETE', '/goal-contributions/' . $gc['id']); [, $gs2] = call('GET', '/goals'); $gcur2 = null; foreach ($gs2 as $x) if ($x['id'] == $gid) $gcur2 = $x['current'];
 t('metas: aportes suman al progreso y se pueden quitar', count($gl) === 1 && (int)$gcur === 25000 && (int)$gcur2 === 0, json_encode([$gcur, $gcur2]));
+[, $accF] = call('GET', '/bootstrap'); $chk = null; foreach ($accF['accounts'] as $a) if ($a['type'] === 'checking') $chk = $a;
+call('POST', '/recurring', ['kind' => 'income', 'name' => 'Nómina', 'amount' => 100000, 'frequency' => 'biweekly', 'next_date' => date('Y-m-d', strtotime('+3 days')), 'account_id' => $chk['id'], 'active' => 1]);
+call('POST', '/recurring', ['kind' => 'bill', 'name' => 'Renta', 'amount' => 90000, 'frequency' => 'monthly', 'next_date' => date('Y-m-d', strtotime('+5 days')), 'account_id' => $chk['id'], 'active' => 1]);
+[, $fc] = call('GET', '/forecast?days=60&min=' . ($chk['balance'] + 1000000));
+t('pronóstico: 3 escenarios, eventos y alerta de saldo mínimo', count($fc['series']['expected']) === 61 && count($fc['events']) >= 3 && $fc['series']['cautious'][60] <= $fc['series']['expected'][60] && $fc['series']['expected'][60] <= $fc['series']['optimistic'][60] && $fc['first_below'] !== null, json_encode([$fc['start'], $fc['daily_spend'], count($fc['events'])]));
+[, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);
 [, $bd] = call('GET', '/budget?month=' . date('Y-m')); $row = null; foreach ($bd['categories'] as $c) if ($c['category_id'] == $food['id']) $row = $c;

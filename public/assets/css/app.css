@@ -265,3 +265,4 @@ a.tile:hover { border-color: var(--accent); }
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-2); } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
 .ap-acct { gap: 8px; } .ap-acct > span:last-child, .ap-acct .num { white-space: nowrap; flex: none; } .ap-acct > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+.alert.success { background: var(--pos-soft); color: var(--pos); }

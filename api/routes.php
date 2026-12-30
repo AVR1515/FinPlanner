@@ -320,6 +320,36 @@ $r->get('/networth', function () {
     foreach ($bal as &$a) $a['change'] = (int)($ch[$a['id']] ?? 0); unset($a);
     return ['current' => Finance::networth($u), 'history' => Finance::networthSeries($u), 'accounts' => $bal];
 });
+$r->get('/forecast', function () {
+    $u = uid(); $days = max(14, min(180, (int)($_GET['days'] ?? 60))); $min = (int)($_GET['min'] ?? 0); $sv = ($_GET['savings'] ?? '0') === '1';
+    $liquid = array_values(array_filter(Finance::balances($u), fn($a) => !$a['closed'] && (in_array($a['type'], ['checking', 'cash'], true) || ($sv && $a['type'] === 'savings'))));
+    $start = array_sum(array_column($liquid, 'balance')); $ids = array_column($liquid, 'id');
+    $ev = array_values(array_filter(Reports::upcoming($u, $days), fn($e) => $e['kind'] !== 'transfer' && $e['date'] >= date('Y-m-d') && (empty($e['account_id']) || in_array($e['account_id'], $ids))));
+    $from = date('Y-m-d', strtotime('-90 days')); $exp90 = (int)val('SELECT COALESCE(SUM(-amount),0) FROM transactions WHERE user_id=? AND amount<0 AND transfer_id IS NULL AND excluded=0 AND date>=?', [$u, $from]);
+    $mult = ['weekly' => 52, 'biweekly' => 26, 'semimonthly' => 24, 'monthly' => 12, 'quarterly' => 4, 'yearly' => 1]; $rec90 = 0;
+    foreach (all('SELECT kind, amount, frequency FROM recurring WHERE user_id=? AND active=1', [$u]) as $x) if (in_array($x['kind'], ['bill', 'subscription'], true)) $rec90 += (int)round($x['amount'] * ($mult[$x['frequency']] ?? 12) * 90 / 365);
+    $daily = max(0, (int)round(($exp90 - $rec90) / 90)); $by = []; foreach ($ev as $e) $by[$e['date']][] = $e;
+    $scen = ['expected' => 1.0, 'cautious' => 1.25, 'optimistic' => 0.8]; $series = []; $events = []; $low = null; $firstBelow = null;
+    foreach ($scen as $k => $f) {
+        $bal = $start; $vals = [$bal];
+        for ($i = 1; $i <= $days; $i++) {
+            $d = date('Y-m-d', strtotime("+$i days")); foreach ($by[$d] ?? [] as $e) { $bal += $e['kind'] === 'income' ? $e['amount'] : -$e['amount']; if ($k === 'expected') $events[] = ['date' => $d, 'name' => $e['name'], 'kind' => $e['kind'], 'amount' => $e['kind'] === 'income' ? $e['amount'] : -$e['amount']]; }
+            $bal -= (int)round($daily * $f); $vals[] = $bal;
+            if ($k === 'expected') { if ($low === null || $bal < $low['balance']) $low = ['date' => $d, 'balance' => $bal]; if ($firstBelow === null && $bal < $min) $firstBelow = ['date' => $d, 'balance' => $bal]; }
+        }
+        $series[$k] = $vals;
+    }
+    $run = $start; $dayBal = $series['expected']; $dates = []; for ($i = 0; $i <= $days; $i++) $dates[] = date('Y-m-d', strtotime("+$i days"));
+    foreach ($events as &$e) { $e['balance'] = $dayBal[array_search($e['date'], $dates)] ?? null; } unset($e);
+    $inc = array_sum(array_map(fn($e) => $e['amount'] > 0 ? $e['amount'] : 0, $events)); $out = array_sum(array_map(fn($e) => $e['amount'] < 0 ? -$e['amount'] : 0, $events));
+    return ['start' => $start, 'days' => $days, 'min' => $min, 'daily_spend' => $daily, 'dates' => $dates, 'series' => $series, 'events' => $events, 'lowest' => $low, 'first_below' => $firstBelow, 'income_scheduled' => $inc, 'bills_scheduled' => $out, 'accounts' => array_map(fn($a) => ['id' => $a['id'], 'name' => $a['name'], 'balance' => $a['balance']], $liquid)];
+});
+$r->get('/whatif/base', function () {
+    $u = uid(); $m = Reports::monthly($u, 7); array_pop($m); $n = max(1, count($m)); $inc = (int)round(array_sum(array_column($m, 'income')) / $n); $exp = (int)round(array_sum(array_column($m, 'expense')) / $n);
+    $nw = Finance::networth($u); $bal = array_filter(Finance::balances($u), fn($a) => !$a['closed']); $liq = 0; $inv = 0; $debts = [];
+    foreach ($bal as $a) { if (in_array($a['type'], ['checking', 'cash', 'savings'], true)) $liq += $a['balance']; if (in_array($a['type'], ['investment', 'retirement'], true)) $inv += $a['balance']; if ($a['balance'] < 0 && in_array($a['type'], ['credit', 'loan', 'mortgage'], true)) $debts[] = ['name' => $a['name'], 'balance' => -$a['balance'], 'apr' => (int)($a['apr'] ?? 0)]; }
+    return ['net' => $nw['net'], 'assets' => $nw['assets'], 'liabilities' => $nw['liabilities'], 'liquid' => $liq, 'invested' => $inv, 'income' => $inc, 'expense' => $exp, 'debts' => $debts, 'goals' => all('SELECT id, name, target, current, monthly FROM goals WHERE user_id=?', [$u])];
+});
 $r->get('/budget/history', function () {
     $u = uid(); $n = max(3, min(24, (int)($_GET['months'] ?? 12))); $out = []; $per = []; $end = preg_match('/^\d{4}-\d{2}$/', $_GET['end'] ?? '') ? $_GET['end'] : date('Y-m');
     for ($i = $n - 1; $i >= 0; $i--) {

@@ -227,3 +227,8 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 
 ## Plan por fases (15 funciones nuevas)
 Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulador.
+
+## Hito 24 — Fase 1: decisiones de dinero
+- Pronóstico (Facturas e ingresos → Pronóstico): saldo diario a 30–180 días en 3 escenarios, saldo mínimo con alerta de fecha de riesgo, movimientos programados con saldo posterior (`GET /forecast`).
+- Simulador «¿Qué pasa si…?» (Planificación): cambios de ingreso, ahorro, gasto, pago extra a deudas y compra grande (efectivo o financiada) sobre la trayectoria de patrimonio y el fondo de emergencia (`GET /whatif/base`).
+- Pago de deudas: APR precargado desde la cuenta y fecha estimada de liquidación por estrategia.
