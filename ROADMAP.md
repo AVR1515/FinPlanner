@@ -158,3 +158,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 ## Hito 8 — Historial de inversiones y toolbar de Transacciones (completado)
 - Historial diario de precios (`security_prices`), alimentado por cotizaciones y operaciones; valor del portafolio por fecha con rangos 1S–Todo en Inversiones y en el Dashboard.
 - Transacciones: ventanas de Fecha y Filtro (cuenta, categoría, estado, importe, sin categoría/sin revisar/grandes/excluidas), columnas configurables y menú ⋮ (revisar visibles, exportar, importar, restablecer).
+
+## Hito 9 — Barra superior y riel lateral (completado)
+- Iconos de Ayuda (guía + atajos de teclado), Ajustes y avatar con menú de cuenta (ajustes, IA, datos, ayuda, cerrar sesión).
+- Menú lateral contraíble a riel de iconos (persistente, con tooltips). Atajos: `/`, `n`, `g`+letra, `[`, `?`.

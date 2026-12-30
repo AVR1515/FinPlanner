@@ -44,7 +44,7 @@ export async function render(el) {
 
   const draw = () => {
     const c = cfg(); const vis = c.order.filter((k) => !c.hidden.includes(k));
-    el.innerHTML = `<div class="with-panel"><div>${accountsPanelHTML('')}</div><div><div class="page-head" style="margin-bottom:16px"><div><h1>Hola, ${esc(state.user.name.split(' ')[0])} 👋</h1></div><a class="btn" href="#/ai" style="margin-right:8px">✨ Preguntar a la IA</a><button class="btn" id="custom">${icon('settings', 'sm')} Personalizar</button></div><div class="dash-grid">${vis.map((k) => `<div class="${WIDGETS[k][1] === 2 ? 'w2' : ''}">${W[k]()}</div>`).join('')}</div></div></div>`;
+    el.innerHTML = `<div class="with-panel"><div>${accountsPanelHTML('')}</div><div><div class="page-head" style="margin-bottom:16px"><div><h1>Hola, ${esc(state.user.name.split(' ')[0])} 👋</h1></div><button class="btn" id="custom">${icon('settings', 'sm')} Personalizar</button></div><div class="dash-grid">${vis.map((k) => `<div class="${WIDGETS[k][1] === 2 ? 'w2' : ''}">${W[k]()}</div>`).join('')}</div></div></div>`;
     const bindNw = () => { const nw = el.querySelector('#w-nw'); if (!nw) return; nw.innerHTML = nwCard(); nw.querySelector('#nw-range').onchange = (e) => { range.v = e.target.value; bindNw(); }; };
     bindNw();
     bindAccountsPanel(el, (id) => { location.hash = id ? '#/transactions?account_id=' + id : '#/transactions'; });

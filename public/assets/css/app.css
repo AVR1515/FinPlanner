@@ -231,3 +231,17 @@ a.tile:hover { border-color: var(--accent); }
 .fp-pop { position: absolute; z-index: 200; box-shadow: var(--shadow-lg, 0 12px 32px rgba(0,0,0,.35)); }
 #ttable.hide-account .c-account, #ttable.hide-category .c-category, #ttable.hide-excl .c-excl { display: none; } #ttable.hide-memo .cell-sub { display: none; }
 .fp-pop > .pad { padding: 16px; } .fp-pop .field { margin-bottom: 10px; }
+
+/* ---- collapsible rail, avatar menu, help ---- */
+.app { transition: grid-template-columns .18s; } .app.collapsed { grid-template-columns: 68px 1fr; }
+.app.collapsed .sidebar { padding: 16px 8px; align-items: center; } .app.collapsed .brand-text, .app.collapsed .nav a span, .app.collapsed .rail-text { display: none; }
+.app.collapsed .brand { padding: 6px 0 12px; } .app.collapsed .nav { width: 100%; } .app.collapsed .nav a { justify-content: center; padding: 11px 0; }
+.app.collapsed .nav-label { height: 1px; padding: 0; margin: 10px 10px; background: var(--border); font-size: 0; } .app.collapsed .sidebar-foot { border: 0; padding-top: 8px; }
+.sidebar-foot .btn { width: 100%; justify-content: flex-start; } .app.collapsed .sidebar-foot .btn { justify-content: center; }
+.avatar-btn { border: 0; cursor: pointer; font-size: 13px; } .avatar-btn:hover { box-shadow: 0 0 0 3px var(--accent-soft); }
+.fp-menu { position: fixed; z-index: 220; width: 270px; padding: 6px; box-shadow: var(--shadow-lg, 0 12px 32px rgba(0,0,0,.35)); }
+.fp-menu .who { display: flex; gap: 12px; align-items: center; padding: 12px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.fp-menu a, .fp-menu button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 9px 12px; border: 0; background: transparent; border-radius: var(--radius-sm); color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.fp-menu a:hover, .fp-menu button:hover { background: var(--surface-2); } .fp-menu .danger-t { color: var(--neg); }
+.help h3 { margin: 16px 0 8px; font-size: 15px; } .help h3:first-child { margin-top: 0; } .help ol, .help ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--text-2); }
+.help .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; color: var(--text-2); } kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; font: 600 12px/18px 'Inter', sans-serif; background: var(--surface-2); color: var(--text); }
