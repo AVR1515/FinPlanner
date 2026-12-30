@@ -301,3 +301,9 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Dashboard: «Resumen del día» (cuánto puedes gastar hoy según el plan, ritmo del mes vs. tu promedio, agenda de la semana, facturas vencidas, cambios desde tu última visita), «Cifras del mes» con minigráficos y comparación contra el mes pasado y el mismo período del año anterior, «Flujo de efectivo proyectado» a 60 días (esperado/prudente/optimista, alerta de saldo negativo) y «Qué cambió» (categorías que suben/bajan, comercios nuevos, compras grandes). Todos reordenables desde Personalizar. API `GET /insights/home`.
 - Informes: tarjeta «Hallazgos» escrita a partir de los datos de cada informe (concentración, mayor cambio, picos, tendencia, meses en negativo, tasa de ahorro, deuda/activos), sin IA.
 - Corregida una regla CSS que había dejado el Dashboard sin su cuadrícula.
+
+## Hito 40 — Constructor visual de informes
+- Informes → Crear informe: panel de configuración con vista previa en vivo. Qué medir (gastos/ingresos/neto; total, nº de transacciones o promedio por transacción), agrupar por (categoría, subcategoría, comercio, cuenta, etiqueta, mes, trimestre, año), período, filtros y «Top N» con «Otros».
+- Comparación: período anterior, mismo período del año pasado o un rango propio, con barras dobles, diferencia en dólares y variación %.
+- Gráficos: barras, columnas, línea, área apilada, dona, mapa (treemap) y tabla; 8 plantillas rápidas; guardar/reabrir como plantilla, CSV, imprimir y Excel; tarjeta de Hallazgos.
+- API: `/reports/run` acepta `metric`, `compare_mode` (prev/year/custom), `compare_from/to` y devuelve el detalle de la comparación.

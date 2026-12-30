@@ -285,15 +285,22 @@ class Reports {
             return [$rows, $tot, $tl, $detail, $pivot];
         };
         [$rows, $tot, $tl, $detail, $pivot] = $agg($from, $to);
-        $metric = fn($r) => $flow === 'income' ? $r['income'] : ($flow === 'expense' ? $r['expense'] : $r['income'] - $r['expense']);
+        $mt = in_array($c['metric'] ?? '', ['count', 'avg'], true) ? $c['metric'] : 'sum';
+        $metric = function ($r) use ($flow, $mt) { $v = $flow === 'income' ? $r['income'] : ($flow === 'expense' ? $r['expense'] : $r['income'] - $r['expense']); return $mt === 'count' ? (int)$r['count'] : ($mt === 'avg' ? ($r['count'] ? (int)round($v / $r['count']) : 0) : $v); };
+        $tv = fn($t) => $metric(['income' => $t['income'], 'expense' => $t['expense'], 'count' => $t['count']]);
         $out = array_values($rows); foreach ($out as &$r) { $r['net'] = $r['income'] - $r['expense']; $r['value'] = $metric($r); } unset($r);
         if (in_array($group, ['month', 'quarter', 'year'], true)) usort($out, fn($a, $b) => strcmp($a['key'], $b['key'])); else usort($out, fn($a, $b) => abs($b['value']) <=> abs($a['value']));
         $months = []; for ($d = strtotime(substr($from, 0, 7) . '-01'), $n = 0; $d <= strtotime($to) && $n < 60; $d = strtotime('+1 month', $d), $n++) $months[] = date('Y-m', $d);
-        $res = ['rows' => $out, 'totals' => $tot + ['net' => $tot['income'] - $tot['expense']], 'timeline' => array_map(fn($m) => $tl[$m] ?? ['period' => $m, 'income' => 0, 'expense' => 0], $months), 'detail' => $detail, 'months' => $months,
+        $res = ['metric' => $mt, 'metric_total' => $tv($tot), 'rows' => $out, 'totals' => $tot + ['net' => $tot['income'] - $tot['expense']], 'timeline' => array_map(fn($m) => $tl[$m] ?? ['period' => $m, 'income' => 0, 'expense' => 0], $months), 'detail' => $detail, 'months' => $months,
             'matrix' => array_map(fn($r) => ['key' => $r['key'], 'label' => $r['label'], 'color' => $r['color'], 'values' => array_map(fn($m) => (int)($pivot[$r['key']][$m] ?? 0), $months)], $group === 'month' ? [] : array_slice($out, 0, 40))];
-        if (!empty($c['compare'])) {
-            $days = max(1, (int)((strtotime($to) - strtotime($from)) / 86400) + 1); $pt = date('Y-m-d', strtotime($from) - 86400); $pf = date('Y-m-d', strtotime($pt) - ($days - 1) * 86400);
-            [$pr, $ptot] = $agg($pf, $pt); $res['prev'] = ['from' => $pf, 'to' => $pt, 'totals' => $ptot + ['net' => $ptot['income'] - $ptot['expense']], 'values' => array_map($metric, $pr)];
+        if (!empty($c['compare']) || !empty($c['compare_mode'])) {
+            $mode = in_array($c['compare_mode'] ?? '', ['year', 'custom'], true) ? $c['compare_mode'] : 'prev';
+            if ($mode === 'year') { $pf = date('Y-m-d', strtotime($from . ' -1 year')); $pt = date('Y-m-d', strtotime($to . ' -1 year')); }
+            elseif ($mode === 'custom' && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($c['compare_from'] ?? '')) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($c['compare_to'] ?? ''))) { $pf = $c['compare_from']; $pt = $c['compare_to']; }
+            else { $days = max(1, (int)((strtotime($to) - strtotime($from)) / 86400) + 1); $pt = date('Y-m-d', strtotime($from) - 86400); $pf = date('Y-m-d', strtotime($pt) - ($days - 1) * 86400); }
+            [$pr, $ptot, $ptl] = $agg($pf, $pt);
+            $prows = array_values(array_map(fn($r) => ['key' => $r['key'], 'label' => $r['label'], 'color' => $r['color'], 'value' => $metric($r), 'count' => (int)$r['count']], $pr));
+            $res['prev'] = ['mode' => $mode, 'from' => $pf, 'to' => $pt, 'totals' => $ptot + ['net' => $ptot['income'] - $ptot['expense']], 'metric_total' => $tv($ptot), 'values' => array_map($metric, $pr), 'rows' => $prows, 'timeline' => array_values($ptl)];
         }
         return $res;
     }
