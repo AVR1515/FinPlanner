@@ -90,6 +90,27 @@ CREATE TABLE IF NOT EXISTS dup_dismissed (
   user_id INTEGER NOT NULL,
   dkey VARCHAR(120) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS passkeys (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  cred_id VARCHAR(255) NOT NULL,
+  pubkey {TEXT} NOT NULL,
+  sign_count INTEGER NOT NULL DEFAULT 0,
+  name VARCHAR(80),
+  created_at VARCHAR(25),
+  last_used VARCHAR(25)
+);
+CREATE TABLE IF NOT EXISTS change_log (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  at VARCHAR(25) NOT NULL,
+  entity VARCHAR(20) NOT NULL,
+  entity_id INTEGER NOT NULL,
+  action VARCHAR(10) NOT NULL,
+  label VARCHAR(200),
+  before_json {TEXT},
+  undone INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS tx_files (
   id {PK},
   user_id INTEGER NOT NULL,

@@ -246,3 +246,8 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 
 ## Hito 27 — Fase 4: reporte mensual PDF
 - Informes → Reporte mensual (PDF): una página A4 con ingresos, gastos, ahorro, patrimonio, gasto vs. plan, categorías con tope, comercios, tarjetas, metas y salud financiera; navegación por mes y «Guardar PDF» (impresión del navegador) (`GET /report-month`).
+
+## Hito 28 — Fase 5: seguridad
+- Respaldo cifrado (Ajustes → Datos y respaldo): archivo `.fpbak` con AES-256-GCM y PBKDF2 (200 000 iteraciones), descarga y restauración con contraseña; respaldo automático por cron (`php api/cron/backup.php`, `FP_BACKUP_PASSWORD`, `FP_BACKUP_DIR`, `FP_BACKUP_KEEP`).
+- Registro de cambios de transacciones (30 días, hasta 800 entradas) con «Deshacer» para ediciones, altas y eliminaciones.
+- Passkeys WebAuthn (ES256/RS256, sin dependencias): alta en Ajustes → General y «Entrar con passkey» en el inicio de sesión. Requieren dominio (no IP) y HTTPS fuera de localhost.

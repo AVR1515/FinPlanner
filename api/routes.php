@@ -276,6 +276,53 @@ $r->get('/report-month', function () {
     $h = Reports::health($u); $subs = (int)val("SELECT COUNT(*) FROM transactions WHERE user_id=? AND date>=? AND date<=?", [$u, $from, $to]);
     return ['month' => $m, 'user' => one('SELECT name FROM users WHERE id=?', [$u])['name'] ?? '', 'income' => $inc, 'expense' => $exp, 'prev' => ['income' => $pinc, 'expense' => $pexp], 'plan' => ['planned' => $planned, 'spent' => $plSpent], 'categories' => array_slice($cats, 0, 10), 'networth' => ['start' => $net($nwS), 'end' => $net($nwE), 'assets' => $nwE['assets'] ?? null, 'liabilities' => $nwE['liabilities'] ?? null], 'cards' => $cards, 'payees' => $payees, 'goals' => $goals, 'health' => $h['score'] ?? null, 'tx_count' => $subs];
 });
+$r->get('/changes', function () { $u = uid(); return array_map(fn($x) => ['id' => (int)$x['id'], 'at' => $x['at'], 'action' => $x['action'], 'label' => $x['label'], 'undone' => (int)$x['undone'], 'entity_id' => (int)$x['entity_id']], all('SELECT id, at, action, label, undone, entity_id FROM change_log WHERE user_id=? AND at>=? ORDER BY id DESC LIMIT 100', [$u, date('Y-m-d', strtotime('-30 days'))])); });
+$r->post('/changes/{id}/undo', function ($p) {
+    $u = uid(); $c = one('SELECT * FROM change_log WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$c) throw new ApiError('No encontrado', 404); if ($c['undone']) throw new ApiError('Ya se deshizo');
+    $b = json_decode((string)$c['before_json'], true) ?: []; $id = (int)$c['entity_id'];
+    $drop = function (int $i) use ($u) { q('DELETE FROM splits WHERE transaction_id=?', [$i]); q('DELETE FROM tx_files WHERE transaction_id=? AND user_id=?', [$i, $u]); q('DELETE FROM transactions WHERE id=? AND user_id=?', [$i, $u]); };
+    if ($c['action'] === 'create') { $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$id, $u]); if (!$t) throw new ApiError('La transacción ya no existe'); foreach (array_filter([$t['id'], $t['transfer_id']]) as $i) $drop((int)$i); }
+    elseif ($c['action'] === 'update') {
+        $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$id, $u]); if (!$t) throw new ApiError('La transacción ya no existe'); $f = $b['fields'] ?? [];
+        if ($f) q('UPDATE transactions SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($f))) . ' WHERE id=?', [...array_values($f), $id]);
+        if (is_array($b['splits'] ?? null)) { q('DELETE FROM splits WHERE transaction_id=?', [$id]); foreach ($b['splits'] as $s) { unset($s['id']); insert('splits', $s); } q('UPDATE transactions SET is_split=? WHERE id=?', [$b['splits'] ? 1 : 0, $id]); }
+    } elseif ($c['action'] === 'delete') {
+        if (one('SELECT id FROM transactions WHERE id=?', [$id])) throw new ApiError('Ese id ya existe'); if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$b['row']['account_id'], $u])) throw new ApiError('La cuenta de esa transacción ya no existe');
+        insert('transactions', $b['row']); foreach ($b['splits'] ?? [] as $s) { unset($s['id']); insert('splits', $s); } if (!empty($b['pair']) && !one('SELECT id FROM transactions WHERE id=?', [$b['pair']['id']]) && one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$b['pair']['account_id'], $u])) insert('transactions', $b['pair']);
+    }
+    q('UPDATE change_log SET undone=1 WHERE id=?', [$c['id']]); Finance::snapshot($u); return ['ok' => true];
+});
+$r->post('/backup/encrypted', function () {
+    $u = uid(); $json = Backup::encrypt(json_encode(Backup::export($u), JSON_UNESCAPED_UNICODE), (string)inp('password'));
+    return ['filename' => 'finplanner-' . date('Y-m-d') . '.fpbak', 'content' => $json];
+});
+$r->post('/backup/decrypt', function () { uid(); return json_decode(Backup::decrypt((string)inp('content'), (string)inp('password')), true) ?: []; });
+$r->get('/backup/status', function () { $u = uid(); return ['configured' => Backup::password() !== '', 'dir' => basename(Backup::dir()), 'files' => array_slice(Backup::files($u), 0, 10)]; });
+$r->get('/auth/passkeys', fn() => array_map(fn($x) => ['id' => (int)$x['id'], 'name' => $x['name'], 'created_at' => $x['created_at'], 'last_used' => $x['last_used']], all('SELECT id, name, created_at, last_used FROM passkeys WHERE user_id=? ORDER BY id', [uid()])));
+$r->delete('/auth/passkeys/{id}', function ($p) { q('DELETE FROM passkeys WHERE id=? AND user_id=?', [$p['id'], uid()]); return ['ok' => true]; });
+$r->post('/auth/passkey/register/options', function () {
+    $u = uid(); $usr = one('SELECT email, name FROM users WHERE id=?', [$u]); $ch = WebAuthn::b64u(random_bytes(32)); $_SESSION['pk_reg'] = ['c' => $ch, 'exp' => time() + 300];
+    return ['challenge' => $ch, 'rp' => ['name' => 'FinPlanner', 'id' => WebAuthn::rpId()], 'user' => ['id' => WebAuthn::b64u('u' . $u), 'name' => $usr['email'], 'displayName' => $usr['name']], 'pubKeyCredParams' => [['type' => 'public-key', 'alg' => -7], ['type' => 'public-key', 'alg' => -257]],
+        'authenticatorSelection' => ['residentKey' => 'required', 'requireResidentKey' => true, 'userVerification' => 'preferred'], 'attestation' => 'none', 'timeout' => 60000, 'excludeCredentials' => array_map(fn($x) => ['type' => 'public-key', 'id' => $x['cred_id']], all('SELECT cred_id FROM passkeys WHERE user_id=?', [$u]))];
+});
+$r->post('/auth/passkey/register/verify', function () {
+    $u = uid(); $s = $_SESSION['pk_reg'] ?? null; unset($_SESSION['pk_reg']); if (!$s || $s['exp'] < time()) throw new ApiError('El registro expiró; inténtalo de nuevo');
+    [$cid, $pem, $cnt] = WebAuthn::verifyRegistration(WebAuthn::unb64u((string)inp('clientDataJSON')), WebAuthn::unb64u((string)inp('attestationObject')), $s['c']);
+    if (one('SELECT id FROM passkeys WHERE cred_id=?', [$cid])) throw new ApiError('Esta passkey ya está registrada');
+    $id = insert('passkeys', ['user_id' => $u, 'cred_id' => $cid, 'pubkey' => $pem, 'sign_count' => $cnt, 'name' => mb_substr(trim((string)inp('name')) ?: 'Passkey', 0, 60), 'created_at' => now()]); return ['id' => $id];
+});
+$r->post('/auth/passkey/login/options', function () { startSession(); $ch = WebAuthn::b64u(random_bytes(32)); $_SESSION['pk_login'] = ['c' => $ch, 'exp' => time() + 300]; return ['challenge' => $ch, 'rpId' => WebAuthn::rpId(), 'userVerification' => 'preferred', 'timeout' => 60000, 'allowCredentials' => []]; });
+$r->post('/auth/passkey/login/verify', function () {
+    startSession(); $ip = $_SERVER['REMOTE_ADDR'] ?? '?'; q('DELETE FROM login_attempts WHERE at<?', [time() - 900]);
+    if ((int)val('SELECT COUNT(*) FROM login_attempts WHERE ip=?', [$ip]) >= 8) throw new ApiError('Demasiados intentos. Espera 15 minutos.', 429);
+    $s = $_SESSION['pk_login'] ?? null; unset($_SESSION['pk_login']); if (!$s || $s['exp'] < time()) throw new ApiError('La verificación expiró; inténtalo de nuevo', 401);
+    try {
+        $pk = one('SELECT * FROM passkeys WHERE cred_id=?', [(string)inp('id')]); if (!$pk) throw new ApiError('Passkey no reconocida', 401);
+        $cnt = WebAuthn::verifyAssertion(WebAuthn::unb64u((string)inp('clientDataJSON')), WebAuthn::unb64u((string)inp('authenticatorData')), WebAuthn::unb64u((string)inp('signature')), $pk['pubkey'], $s['c'], (int)$pk['sign_count']);
+    } catch (ApiError $e) { insert('login_attempts', ['ip' => $ip, 'at' => time()]); throw $e; }
+    q('UPDATE passkeys SET sign_count=?, last_used=? WHERE id=?', [$cnt, now(), $pk['id']]); session_regenerate_id(true); $nd = startLogin((int)$pk['user_id']);
+    return ['ok' => true, 'csrf' => $_SESSION['csrf'], 'new_device' => $nd];
+});
 $r->get('/transactions/insights', function () {
     $u = uid(); $f = $_GET; $f['limit'] = 500; $mon = []; $pay = []; $cat = []; $big = []; $dup = []; $n = 0; $exp = 0; $inc = 0; $ne = 0; $dows = array_fill(0, 7, 0);
     for ($off = 0; $off < 20000; $off += 500) {
@@ -310,6 +357,11 @@ $r->get('/files/{id}', function ($p) {
     header('Content-Type: ' . $f['mime']); header('X-Content-Type-Options: nosniff'); header('Content-Disposition: inline; filename="' . str_replace('"', '', $f['name']) . '"'); header("Content-Security-Policy: sandbox"); echo base64_decode($f['data']); exit;
 });
 $r->delete('/files/{id}', function ($p) { q('DELETE FROM tx_files WHERE id=? AND user_id=?', [$p['id'], uid()]); return ['ok' => true]; });
+function logChange(int $u, string $action, int $id, string $label, array $before): void {
+    insert('change_log', ['user_id' => $u, 'at' => now(), 'entity' => 'transaction', 'entity_id' => $id, 'action' => $action, 'label' => mb_substr($label, 0, 190), 'before_json' => json_encode($before, JSON_UNESCAPED_UNICODE)]);
+    q('DELETE FROM change_log WHERE user_id=? AND id<=COALESCE((SELECT MIN(id) FROM (SELECT id FROM change_log WHERE user_id=? ORDER BY id DESC LIMIT 1 OFFSET 800) x), 0)', [$u, $u]);
+}
+function txLabel(array $t): string { return '«' . ($t['payee'] ?: 'Sin comercio') . '» ' . number_format($t['amount'] / 100, 2) . ' · ' . $t['date']; }
 $r->get('/transactions/{id}', function ($p) { $u = uid(); $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$t) throw new ApiError('No encontrada', 404); $t['splits'] = all('SELECT * FROM splits WHERE transaction_id=?', [$t['id']]); if ($t['transfer_id']) $t['transfer_account_id'] = val('SELECT account_id FROM transactions WHERE id=?', [$t['transfer_id']]); return $t; });
 function saveSplits(int $txId, array $splits): void { q('DELETE FROM splits WHERE transaction_id=?', [$txId]); foreach ($splits as $s) insert('splits', ['transaction_id' => $txId, 'category_id' => !empty($s['category_id']) ? (int)$s['category_id'] : null, 'amount' => (int)$s['amount'], 'memo' => $s['memo'] ?? null]); }
 $r->post('/transactions', function () {
@@ -320,6 +372,7 @@ $r->post('/transactions', function () {
     if (empty($b['transfer_account_id']) && !$splits && empty($b['no_rules'])) [$payee, $cat, $tags] = Finance::applyRules($u, $payee, $cat, $tags);
     $row = ['user_id' => $u, 'account_id' => $acct, 'date' => $b['date'], 'amount' => $amount, 'payee' => $payee, 'original_payee' => $b['payee'] ?? null, 'category_id' => $splits ? null : $cat, 'memo' => $b['memo'] ?? null, 'check_no' => $b['check_no'] ?? null, 'status' => $b['status'] ?? 'cleared', 'is_split' => $splits ? 1 : 0, 'tags' => $tags ?: null, 'tax_tag' => !empty($b['tax_tag']) ? substr((string)$b['tax_tag'], 0, 30) : null, 'created_at' => now()];
     $id = insert('transactions', $row); if ($splits) saveSplits($id, $splits);
+    logChange($u, 'create', $id, 'Creó ' . txLabel($row), ['id' => $id]);
     if (!empty($b['transfer_account_id'])) {
         $ta = (int)$b['transfer_account_id']; if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$ta, $u])) throw new ApiError('Cuenta destino inválida');
         $o = insert('transactions', ['user_id' => $u, 'account_id' => $ta, 'date' => $b['date'], 'amount' => -$amount, 'payee' => $payee, 'memo' => $b['memo'] ?? null, 'status' => $row['status'], 'transfer_id' => $id, 'created_at' => now()]);
@@ -334,19 +387,21 @@ $r->put('/transactions/{id}', function ($p) {
     foreach (['account_id' => 'i', 'date' => 's', 'amount' => 'i', 'payee' => 's', 'memo' => 's', 'check_no' => 's', 'status' => 's', 'tags' => 's', 'reviewed' => 'i', 'excluded' => 'i', 'flagged' => 'i', 'tax_tag' => 's'] as $k => $ty) if (array_key_exists($k, $b)) $d[$k] = $ty === 'i' ? (int)$b[$k] : ($b[$k] === '' ? null : $b[$k]);
     if (array_key_exists('category_id', $b)) $d['category_id'] = $b['category_id'] ? (int)$b['category_id'] : null;
     if (isset($b['splits'])) { $d['is_split'] = $b['splits'] ? 1 : 0; if ($b['splits']) $d['category_id'] = null; saveSplits((int)$t['id'], $b['splits']); }
+    $chg = array_filter(array_keys($d), fn($k) => !in_array($k, ['is_split']) && (string)($t[$k] ?? '') !== (string)$d[$k]); if ($chg || isset($b['splits'])) logChange($u, 'update', (int)$t['id'], 'Editó ' . txLabel($t) . ' (' . implode(', ', $chg ?: ['división']) . ')', ['fields' => array_intersect_key($t, array_flip($chg ?: [])), 'splits' => isset($b['splits']) ? all('SELECT * FROM splits WHERE transaction_id=?', [$t['id']]) : null]);
     if ($d) q('UPDATE transactions SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($d))) . ' WHERE id=?', [...array_values($d), $t['id']]);
     if ($t['transfer_id']) { $sync = []; if (isset($d['date'])) $sync['date'] = $d['date']; if (isset($d['amount'])) $sync['amount'] = -$d['amount']; if (isset($d['payee'])) $sync['payee'] = $d['payee']; if ($sync) q('UPDATE transactions SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($sync))) . ' WHERE id=?', [...array_values($sync), $t['transfer_id']]); if (!empty($b['transfer_account_id'])) q('UPDATE transactions SET account_id=? WHERE id=? AND user_id=?', [(int)$b['transfer_account_id'], $t['transfer_id'], $u]); }
     return ['ok' => true];
 });
 $r->delete('/transactions/{id}', function ($p) {
     $u = uid(); $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$t) throw new ApiError('No encontrada', 404);
+    $pair = $t['transfer_id'] ? one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$t['transfer_id'], $u]) : null; logChange($u, 'delete', (int)$t['id'], 'Eliminó ' . txLabel($t), ['row' => $t, 'splits' => all('SELECT * FROM splits WHERE transaction_id=?', [$t['id']]), 'pair' => $pair]);
     foreach (array_filter([$t['id'], $t['transfer_id']]) as $id) { q('DELETE FROM splits WHERE transaction_id=?', [$id]); q('DELETE FROM tx_files WHERE transaction_id=? AND user_id=?', [$id, $u]); q('DELETE FROM transactions WHERE id=? AND user_id=?', [$id, $u]); }
     return ['ok' => true];
 });
 $r->post('/transactions/bulk', function () {
     $u = uid(); $ids = array_map('intval', body()['ids'] ?? []); if (!$ids) return ['ok' => true]; $in = implode(',', $ids); $b = body();
     switch ($b['action'] ?? '') {
-        case 'delete': q("DELETE FROM splits WHERE transaction_id IN ($in)"); q("DELETE FROM transactions WHERE user_id=? AND id IN ($in)", [$u]); break;
+        case 'delete': foreach (array_slice(all("SELECT * FROM transactions WHERE user_id=? AND id IN ($in) AND transfer_id IS NULL", [$u]), 0, 200) as $t) logChange($u, 'delete', (int)$t['id'], 'Eliminó ' . txLabel($t), ['row' => $t, 'splits' => all('SELECT * FROM splits WHERE transaction_id=?', [$t['id']]), 'pair' => null]); q("DELETE FROM splits WHERE transaction_id IN ($in)"); q("DELETE FROM transactions WHERE user_id=? AND id IN ($in)", [$u]); break;
         case 'category': q("UPDATE transactions SET category_id=? WHERE user_id=? AND id IN ($in) AND transfer_id IS NULL", [$b['category_id'] ?: null, $u]); break;
         case 'reviewed': q("UPDATE transactions SET reviewed=? WHERE user_id=? AND id IN ($in)", [empty($b['value']) ? 0 : 1, $u]); break;
         case 'excluded': q("UPDATE transactions SET excluded=? WHERE user_id=? AND id IN ($in)", [empty($b['value']) ? 0 : 1, $u]); break;

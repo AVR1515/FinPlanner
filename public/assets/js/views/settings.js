@@ -1,4 +1,5 @@
 import { qrSvg } from '../qr.js';
+import { backupPanel, changesPanel, passkeysPanel } from './settings-safety.js';
 import { parseSimplifiAccounts } from '../simplifi-accounts.js';
 import { state, get, post, put, del, api, esc, icon, money, fmtDate, modal, toast, confirmBox, formData, empty, catOptions, catById, accountOptions, download, applyTheme, refreshState, loading } from '../core.js';
 
@@ -25,7 +26,7 @@ export async function render(el, { sub }) {
       sec.innerHTML = `<h2 style="margin-bottom:6px">Sesiones y seguridad</h2><p class="sub" style="margin-bottom:12px">Últimos inicios de sesión. Si no reconoces alguno, cierra todas las sesiones y cambia tu contraseña.</p>${L.map((x) => `<div class="list-item"><div class="grow"><b>${esc(nice(x.ua || ''))}</b> ${+x.new_device ? '<span class="chip warn">Dispositivo nuevo</span>' : ''}<div class="cell-sub">${esc(x.ip || '')} · ${esc(x.at.replace('T', ' ').slice(0, 16))} UTC</div></div></div>`).join('') || '<div class="sub">Sin registros.</div>'}<button class="btn danger" id="lo-all" style="margin-top:12px">${icon('log-out', 'sm')} Cerrar sesión en todos los dispositivos</button>`;
       sec.querySelector('#lo-all').onclick = async () => { if (await confirmBox('Se cerrará tu sesión aquí y en todos los demás dispositivos.', 'Cerrar todas')) { await post('/auth/logout-all'); location.reload(); } };
     };
-    drawSec();
+    drawSec(); { const pk = document.createElement('div'); p.appendChild(pk); passkeysPanel(pk); }
     const drawTfa = () => {
       const on = !!+state.user.totp_enabled;
       tfa.innerHTML = `<h2 style="margin-bottom:6px">Verificación en dos pasos (2FA)</h2><p class="sub" style="margin-bottom:14px">Protege tu cuenta con un código temporal de una app autenticadora (Google Authenticator, Authy, 1Password, Aegis…).</p>
@@ -185,6 +186,7 @@ export async function render(el, { sub }) {
       <div class="card pad" style="margin-bottom:18px"><h2>Restaurar respaldo</h2><p class="sub" style="margin:4px 0 14px">Sube un respaldo completo (JSON) de FinPlanner. <b>Reemplaza todos tus datos actuales.</b></p><input type="file" id="rfile" accept="application/json,.json" style="display:none"><button class="btn" id="restore">${icon('upload', 'sm')} Restaurar desde JSON</button></div>
       <div class="card pad" style="margin-bottom:18px"><h2>Datos de ejemplo</h2><p class="sub" style="margin:4px 0 14px">Carga un año de datos ficticios para explorar la app (solo si no tienes cuentas).</p><button class="btn" id="demo">${icon('sparkles', 'sm')} Cargar datos de ejemplo</button></div>
       <div class="card pad" style="border-color:var(--neg)"><h2 class="neg">Zona de peligro</h2><p class="sub" style="margin:4px 0 14px">Elimina todas tus cuentas, transacciones y planes. Esta acción no se puede deshacer.</p><button class="btn danger" id="reset">${icon('trash-2', 'sm')} Borrar todos mis datos</button></div>`;
+    { const a = document.createElement('div'), c = document.createElement('div'); p.insertBefore(c, p.children[1]); p.insertBefore(a, p.children[1]); backupPanel(a); changesPanel(c); }
     p.querySelectorAll('[data-x]').forEach((b) => (b.onclick = () => download('/export/' + b.dataset.x)));
     p.querySelector('#restore').onclick = () => p.querySelector('#rfile').click();
     p.querySelector('#rfile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; let d; try { d = JSON.parse(await f.text()); } catch { return toast('El archivo no es un JSON válido', 'error'); }
