@@ -1,0 +1,1 @@
+try{var p=localStorage.getItem('fp_theme')||'system';document.documentElement.dataset.theme=(p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches))?'dark':'light'}catch(e){}

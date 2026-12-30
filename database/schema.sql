@@ -6,6 +6,10 @@ CREATE TABLE IF NOT EXISTS users (
   name VARCHAR(120) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   settings {TEXT},
+  totp_secret {TEXT},
+  totp_enabled INTEGER NOT NULL DEFAULT 0,
+  recovery_codes {TEXT},
+  totp_last INTEGER NOT NULL DEFAULT 0,
   created_at VARCHAR(25) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS accounts (

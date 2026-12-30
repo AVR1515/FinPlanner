@@ -36,6 +36,11 @@ function migrate(PDO $pdo): void {
         $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
         $pdo->exec("CREATE TABLE security_prices (id $pk, security_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, price BIGINT NOT NULL)"); $pdo->exec('CREATE UNIQUE INDEX idx_secprice ON security_prices(security_id, date)');
     }
+    try { $pdo->query('SELECT totp_enabled FROM users LIMIT 1'); } catch (Throwable $e) {
+        $t = $mysql ? 'TEXT' : 'TEXT';
+        $pdo->exec("ALTER TABLE users ADD COLUMN totp_secret $t"); $pdo->exec('ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec("ALTER TABLE users ADD COLUMN recovery_codes $t"); $pdo->exec('ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0');
+    }
     try { $pdo->query('SELECT 1 FROM refunds LIMIT 1'); } catch (Throwable $e) {
         $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
         $pdo->exec("CREATE TABLE refunds (id $pk, user_id INTEGER NOT NULL, name VARCHAR(120) NOT NULL, amount BIGINT NOT NULL DEFAULT 0, expected_date VARCHAR(10), account_id INTEGER, status VARCHAR(10) NOT NULL DEFAULT 'waiting', note VARCHAR(255))");
@@ -68,9 +73,16 @@ function now(): string { return gmdate('Y-m-d H:i:s'); }
 
 class ApiError extends Exception { public function __construct(string $m, public int $status = 400) { parent::__construct($m); } }
 
+/** Content-Security-Policy estricta: sin scripts ni estilos externos; solo estilos en línea (atributos style). */
+function cspHeader(): string { return "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"; }
+function securityHeaders(): void {
+    header('Content-Security-Policy: ' . cspHeader()); header('X-Content-Type-Options: nosniff'); header('X-Frame-Options: DENY'); header('Referrer-Policy: same-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()'); header('Cross-Origin-Opener-Policy: same-origin');
+    if (!empty($_SERVER['HTTPS'])) header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+}
 function jsonOut($data, int $status = 200): never {
     http_response_code($status);
-    header('Content-Type: application/json; charset=utf-8');
+    securityHeaders(); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
     exit;
 }

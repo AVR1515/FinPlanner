@@ -17,6 +17,24 @@ export async function render(el, { sub }) {
       <label class="field"><span>Tema</span><select class="input" name="theme">${[['system', 'Automático (sistema)'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([v, l]) => `<option value="${v}" ${(s.theme || 'system') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div><button class="btn primary" type="submit">Guardar cambios</button></form></div>
       <div class="card pad" style="max-width:560px"><h2 style="margin-bottom:14px">Cambiar contraseña</h2><form id="pf"><label class="field"><span>Contraseña actual</span><input class="input" type="password" name="current" required autocomplete="current-password"></label><label class="field"><span>Nueva contraseña</span><input class="input" type="password" name="new" minlength="8" required autocomplete="new-password"></label><button class="btn" type="submit">Actualizar contraseña</button></form></div>`;
     p.querySelector('#gf').onsubmit = async (e) => { e.preventDefault(); const f = formData(e.target); const r = await put('/settings', f); state.settings = r.settings; state.user.name = f.name; localStorage.setItem('fp_theme', f.theme); applyTheme(f.theme); toast('Ajustes guardados'); };
+    const tfa = p.querySelector('#tfa') || p.appendChild(Object.assign(document.createElement('div'), { id: 'tfa', className: 'card pad' })); tfa.style.cssText = 'max-width:560px;margin-top:18px';
+    const drawTfa = () => {
+      const on = !!+state.user.totp_enabled;
+      tfa.innerHTML = `<h2 style="margin-bottom:6px">Verificación en dos pasos (2FA)</h2><p class="sub" style="margin-bottom:14px">Protege tu cuenta con un código temporal de una app autenticadora (Google Authenticator, Authy, 1Password, Aegis…).</p>
+        ${on ? `<div class="alert info" style="margin-bottom:12px">${icon('shield-check', 'sm')}<span>Activada. Al iniciar sesión se te pedirá un código.</span></div><form id="tf-off"><div class="row c2"><label class="field"><span>Contraseña</span><input class="input" type="password" name="password" required></label><label class="field"><span>Código actual o de recuperación</span><input class="input" name="code" required autocomplete="one-time-code"></label></div><button class="btn danger" type="submit">Desactivar 2FA</button></form>` : `<button class="btn primary" id="tf-on">Activar 2FA</button>`}`;
+      tfa.querySelector('#tf-on')?.addEventListener('click', async () => {
+        try {
+          const r = await post('/auth/2fa/setup'); const sec = r.secret.match(/.{1,4}/g).join(' ');
+          tfa.innerHTML = `<h2 style="margin-bottom:6px">Configura tu app autenticadora</h2><p class="sub">1. En tu app, añade una cuenta nueva con la clave manual (tipo "basada en tiempo"):</p><div class="card pad" style="margin:10px 0;font-family:ui-monospace,monospace;font-size:18px;letter-spacing:.08em;user-select:all;text-align:center">${esc(sec)}</div><p class="sub" style="margin-bottom:12px">En un móvil también puedes <a href="${esc(r.uri)}">abrirla directamente en tu app</a>.</p>
+            <p class="sub">2. Escribe el código de 6 dígitos que muestra la app:</p><form id="tf-en" style="display:flex;gap:10px;margin-top:8px"><input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" required style="max-width:180px"><button class="btn primary" type="submit">Confirmar y activar</button><button class="btn" type="button" id="tf-cancel">Cancelar</button></form>`;
+          tfa.querySelector('#tf-cancel').onclick = drawTfa;
+          tfa.querySelector('#tf-en').onsubmit = async (e) => { e.preventDefault(); try { const x = await post('/auth/2fa/enable', { code: new FormData(e.target).get('code') }); state.user.totp_enabled = 1;
+            tfa.innerHTML = `<h2 style="margin-bottom:6px">2FA activada ✓</h2><div class="alert warn" style="margin-bottom:12px"><span>Guarda estos códigos de recuperación en un lugar seguro. Cada uno funciona una sola vez y <b>no se volverán a mostrar</b>.</span></div><div class="grid g2" style="font-family:ui-monospace,monospace;font-size:16px;user-select:all">${x.recovery_codes.map((c) => `<div class="card pad" style="text-align:center">${c}</div>`).join('')}</div><button class="btn primary" id="tf-done" style="margin-top:14px">Ya los guardé</button>`; tfa.querySelector('#tf-done').onclick = drawTfa; } catch (er) { toast(er.message, 'error'); } };
+        } catch (er) { toast(er.message, 'error'); }
+      });
+      tfa.querySelector('#tf-off')?.addEventListener('submit', async (e) => { e.preventDefault(); try { await post('/auth/2fa/disable', formData(e.target)); state.user.totp_enabled = 0; toast('2FA desactivada'); drawTfa(); } catch (er) { toast(er.message, 'error'); } });
+    };
+    drawTfa();
     p.querySelector('#pf').onsubmit = async (e) => { e.preventDefault(); try { await post('/auth/password', formData(e.target)); e.target.reset(); toast('Contraseña actualizada'); } catch (err) { toast(err.message, 'error'); } };
   }
 

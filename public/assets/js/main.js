@@ -19,6 +19,14 @@ async function boot() {
   await refreshState(); renderShell(); route();
 }
 
+function ask2fa() {
+  $('#root').innerHTML = `<div class="auth"><div class="auth-hero"><div class="brand" style="padding:0;color:#fff"><span class="brand-mark" style="background:#fff;color:#4338ca">${icon('trending-up')}</span>FinPlanner</div><div><h2>Verificación en dos pasos</h2></div><span></span></div>
+    <div class="auth-form"><form class="auth-card" id="f2"><h1>Verifica tu identidad</h1><p class="sub">Ingresa el código de 6 dígitos de tu app autenticadora, o un código de recuperación.</p>
+    <label class="field"><span>Código</span><input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus required></label><div id="autherr" class="alert danger" style="display:none"></div>
+    <button class="btn primary" style="width:100%;padding:10px" type="submit">Verificar</button><p class="sub" style="margin-top:18px;text-align:center"><a href="#" id="back2">Volver</a></p></form></div></div>`;
+  $('#back2').onclick = (e) => { e.preventDefault(); location.reload(); };
+  $('#f2').addEventListener('submit', async (e) => { e.preventDefault(); try { const r = await post('/auth/2fa', { code: new FormData(e.target).get('code') }); state.csrf = r.csrf; location.hash = '#/dashboard'; location.reload(); } catch (err) { const b = $('#autherr'); b.textContent = err.message; b.style.display = 'flex'; } });
+}
 function renderAuth(canRegister) {
   let mode = 'login';
   const draw = () => {
@@ -34,7 +42,7 @@ function renderAuth(canRegister) {
     $('#sw')?.addEventListener('click', (e) => { e.preventDefault(); mode = mode === 'login' ? 'register' : 'login'; draw(); });
     $('#authf').addEventListener('submit', async (e) => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-      try { const r = await post('/auth/' + mode, f); state.csrf = r.csrf; location.hash = '#/dashboard'; location.reload(); }
+      try { const r = await post('/auth/' + mode, f); state.csrf = r.csrf; if (r.need_2fa) return ask2fa(); location.hash = '#/dashboard'; location.reload(); }
       catch (err) { const b = $('#autherr'); b.textContent = err.message; b.style.display = 'flex'; }
     });
   };

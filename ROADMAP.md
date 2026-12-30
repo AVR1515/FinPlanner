@@ -168,3 +168,8 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - Planificación: Jubilación Básico/Avanzado (alto/esperado/bajo, ajuste por inflación) y Puntaje de crédito (registro manual, historial).
 - Inversiones: Portafolio, Saldos, Rendimiento (TWR) y Transacciones; historial por cuenta; rangos 1S–5A/YTD.
 - Metas: estado vacío con ilustración.
+
+## Hito 11 — Seguridad: 2FA y CSP (completado)
+- 2FA TOTP (RFC 6238) con app autenticadora, 8 códigos de recuperación de un solo uso (guardados hasheados), secreto cifrado AES-256-GCM, protección contra reutilización de código y límite de intentos.
+- Content-Security-Policy estricta (script-src 'self', sin CDN), más HSTS (bajo HTTPS), Permissions-Policy, COOP y `Cache-Control: no-store` en la API. Script de tema movido a archivo externo.
+- Pendiente: código QR para configurar la app (hoy clave manual / enlace otpauth).
