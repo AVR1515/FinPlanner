@@ -1,0 +1,131 @@
+# FinPlanner — Roadmap
+
+Aplicación web de finanzas personales compatible con Quicken / Simplifi. Stack: **PHP 8.3 + SQL (SQLite en desarrollo, MySQL/MariaDB en producción vía PDO)**, frontend SPA en JavaScript vanilla, **CSS propio sin frameworks**, fuentes e iconos **locales** (sin CDN), PWA instalable. App móvil nativa más adelante, reutilizando la misma API REST.
+
+Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
+
+---
+
+## Fase 0 — Descubrimiento y decisiones ✅
+- 0.1 ✅ Análisis de Quicken Classic y Simplifi (funciones, formatos de exportación) → `docs/QUICKEN-MIGRATION.md`
+- 0.2 ✅ Comparativa de proveedores bancarios y precios → `docs/BANK-DATA-PROVIDERS.md` (decisión: **SimpleFIN Bridge** ≈ $15/año, con capa de abstracción para Teller/Plaid)
+- 0.3 ✅ Stack, convenciones y estructura del repo
+
+## Fase 1 — Fundación técnica 🚧
+- 1.1 Estructura: `public/` (SPA, assets), `api/` (PHP), `database/` (esquema + migraciones), `docs/`
+- 1.2 Capa de datos PDO portable SQLite/MySQL, migrador versionado
+- 1.3 Autenticación: registro/login, `password_hash` (Argon2id/bcrypt), sesiones seguras, CSRF, límite de intentos
+- 1.4 Router REST JSON, validación, manejo de errores, multi-usuario con aislamiento por `user_id`
+- 1.5 Sistema de diseño: tokens CSS, modo claro/oscuro, tipografía local (Inter), iconos SVG planos locales, componentes (botones, tablas, modales, formularios, tarjetas, chips, toasts)
+- 1.6 Shell de la app: barra lateral, router por hash, cabecera, selector de tema, responsive
+- 1.7 PWA: `manifest.webmanifest`, service worker (cache offline del shell), iconos
+
+## Fase 2 — Cuentas y transacciones (núcleo) 🚧
+- 2.1 Cuentas: cheques, ahorros, tarjeta de crédito, efectivo, inversión, jubilación, préstamo, hipoteca, activo (casa/auto), pasivo; moneda; ocultar/cerrar; saldo inicial
+- 2.2 Transacciones: crear/editar/borrar, beneficiario, categoría, subcategorías, **splits**, **transferencias entre cuentas**, tags, notas, número de cheque, estado (pendiente/cleared/reconciliado)
+- 2.3 Búsqueda y filtros (texto, fecha, cuenta, categoría, importe, tag), orden, paginación, edición masiva
+- 2.4 Categorías jerárquicas (set por defecto estilo Quicken), tipo ingreso/gasto/transferencia
+- 2.5 **Reglas** de renombrado de beneficiario y autocategorización
+- 2.6 Reconciliación de cuentas
+- 2.7 Detección de duplicados
+
+## Fase 3 — Importación y exportación (compatibilidad Quicken) 🚧
+- 3.1 Importador **QIF** completo (cuentas, categorías, splits, transferencias, tags, inversiones)
+- 3.2 Importador **OFX/QFX** (SGML y XML) con dedupe por FITID
+- 3.3 Importador **CSV** con asistente de mapeo y perfiles (Quicken, Simplifi, Mint, genérico)
+- 3.4 Vista previa, dedupe configurable, informe de importación
+- 3.5 Exportadores **CSV** (plantilla Simplifi) y **QIF**; respaldo/restauración JSON completo
+- 3.6 Reconciliación de saldos tras migrar
+
+## Fase 4 — Conexión bancaria ⬜
+- 4.1 Interfaz `BankProvider` + implementación **SimpleFIN Bridge** (claim token → access URL cifrada → sincronización diaria)
+- 4.2 Mapeo cuenta bancaria ↔ cuenta local, dedupe por `external_id`, saldos
+- 4.3 Sincronización manual y programada (cron CLI `php api/cron/sync.php`)
+- 4.4 Adaptadores Teller / Plaid (opcional)
+- 4.5 Estado de conexión, errores y reautenticación
+
+## Fase 5 — Dashboard 🚧
+- 5.1 Resumen: saldo total, gasto del mes, ingresos, ahorro, patrimonio
+- 5.2 Gráficos propios en SVG (barras, dona, líneas/área) sin librerías externas
+- 5.3 Próximas facturas, progreso de presupuesto, metas, últimas transacciones, alertas
+- 5.4 Widgets configurables
+
+## Fase 6 — Net Worth (Patrimonio) 🚧
+- 6.1 Activos vs pasivos, historial mensual, desglose por tipo de cuenta
+- 6.2 Snapshots automáticos y gráfica de evolución
+- 6.3 Activos manuales (propiedades, vehículos) con valuación manual
+
+## Fase 7 — Spending Plan (Presupuesto) 🚧
+- 7.1 Presupuesto por categoría y mes (fijo / variable / flexible)
+- 7.2 Plan estilo Simplifi: Ingreso − Gastos fijos − Ahorro = **Disponible para gastar**
+- 7.3 Arrastre de sobrante (rollover), copiar mes anterior, alertas de sobregasto
+- 7.4 Vista real vs. presupuesto con barras de progreso
+
+## Fase 8 — Goals (Metas) 🚧
+- 8.1 Metas de ahorro con monto, fecha, cuenta vinculada o contribuciones manuales
+- 8.2 Progreso, proyección y aporte mensual requerido
+- 8.3 Metas de pago de deuda
+
+## Fase 9 — Bills & Income (Facturas e ingresos) 🚧
+- 9.1 Facturas y suscripciones recurrentes (frecuencia, día, monto, categoría, cuenta)
+- 9.2 Ingresos recurrentes (nómina)
+- 9.3 Calendario, estados (pagada/vencida/próxima), marcar como pagada → crea transacción
+- 9.4 Detección automática de recurrentes desde el historial
+- 9.5 Proyección de flujo de caja
+
+## Fase 10 — Planning Tools (Herramientas de planificación) 🚧
+- 10.1 Jubilación: proyección con aportes, rendimiento, inflación, Seguro Social estimado
+- 10.2 Pago de deudas: **avalancha vs. bola de nieve** con calendario
+- 10.3 Calculadoras de préstamo/hipoteca (amortización), ahorro, interés compuesto, FIRE
+- 10.4 Escenarios "qué pasaría si"
+- 10.5 Estimador de ganancias de capital / impuestos (informativo)
+
+## Fase 11 — Investments & Watchlist 🚧
+- 11.1 Cuentas de inversión, valores, lotes, compras/ventas/dividendos/splits
+- 11.2 Posiciones, costo base, ganancia/pérdida, asignación de activos
+- 11.3 Precios manuales y proveedor de cotizaciones opcional (interfaz `QuoteProvider`)
+- 11.4 **Watchlist** con precios objetivo
+- 11.5 Rendimiento histórico (TWR/IRR)
+
+## Fase 12 — Reports (Informes) 🚧
+- 12.1 Gastos por categoría, ingresos vs. gastos, flujo de caja, por beneficiario, por tag, patrimonio, inversiones
+- 12.2 Comparación de períodos, filtros guardables
+- 12.3 Exportar a CSV / imprimir / PDF
+
+## Fase 13 — Settings 🚧
+- 13.1 Perfil, contraseña, moneda, formato de fecha, primer día de semana
+- 13.2 Tema claro/oscuro/sistema
+- 13.3 Categorías, tags, reglas, conexiones, importar/exportar, respaldos
+- 13.4 Eliminar cuenta y datos
+
+## Fase 14 — Funciones que superan a Quicken ⬜
+- 14.1 Autenticación en dos pasos (TOTP)
+- 14.2 Multi-moneda con tasas de cambio
+- 14.3 Hogares compartidos (varios usuarios, una misma data)
+- 14.4 Adjuntar recibos a transacciones
+- 14.5 Alertas inteligentes (saldo bajo, cargo inusual, suscripción nueva)
+- 14.6 Insights automáticos ("gastaste 23 % más en restaurantes")
+- 14.7 Atajos de teclado y paleta de comandos
+- 14.8 API pública y webhooks
+
+## Fase 15 — Calidad, seguridad y rendimiento ⬜
+- 15.1 Pruebas automatizadas (PHPUnit para parsers y lógica; Playwright E2E)
+- 15.2 Auditoría de seguridad (OWASP Top 10, CSP, cookies, rate limiting, cifrado de tokens bancarios)
+- 15.3 Accesibilidad (WCAG AA), i18n (ES/EN)
+- 15.4 Rendimiento: índices SQL, paginación, caché
+
+## Fase 16 — Publicación ⬜
+- 16.1 Guía de despliegue (Apache/Nginx + PHP-FPM + MySQL), HTTPS, cron
+- 16.2 Backups automáticos, logs, monitoreo
+- 16.3 Política de privacidad y términos
+- 16.4 Landing page, onboarding guiado
+- 16.5 Beta cerrada → lanzamiento
+
+## Fase 17 — App móvil ⬜
+- 17.1 Pulir PWA (push, instalación guiada, modo offline)
+- 17.2 App nativa (Capacitor/React Native/Flutter) consumiendo la misma API
+
+---
+
+### Registro de avance
+Se actualizará aquí conforme se complete cada fase.
