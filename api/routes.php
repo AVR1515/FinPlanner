@@ -173,6 +173,25 @@ function txRows(int $u, array $f, bool $withCount = true): array {
     return $res;
 }
 $r->get('/transactions', fn() => txRows(uid(), $_GET));
+$r->get('/transactions/insights', function () {
+    $u = uid(); $f = $_GET; $f['limit'] = 500; $mon = []; $pay = []; $cat = []; $big = []; $dup = []; $n = 0; $exp = 0; $inc = 0; $ne = 0; $dows = array_fill(0, 7, 0);
+    for ($off = 0; $off < 20000; $off += 500) {
+        $f['offset'] = $off; $rows = txRows($u, $f, false)['rows']; if (!$rows) break;
+        foreach ($rows as $t) {
+            if ($t['transfer_id'] || $t['excluded']) continue; $n++; $m = substr($t['date'], 0, 7); $a = $t['amount'];
+            $mon[$m] ??= ['month' => $m, 'income' => 0, 'expense' => 0, 'n' => 0]; $mon[$m]['n']++;
+            if ($a > 0) { $inc += $a; $mon[$m]['income'] += $a; continue; }
+            $x = -$a; $exp += $x; $ne++; $mon[$m]['expense'] += $x; $dows[(int)date('w', strtotime($t['date']))] += $x;
+            $k = trim($t['payee'] ?: '—'); $pay[$k] ??= ['name' => $k, 'total' => 0, 'n' => 0, 'last' => '']; $pay[$k]['total'] += $x; $pay[$k]['n']++; $pay[$k]['last'] = max($pay[$k]['last'], $t['date']);
+            $c = $t['category_name'] ?: 'Sin categoría'; $cat[$c] ??= ['name' => $c, 'color' => $t['category_color'] ?: '#94a3b8', 'total' => 0, 'n' => 0]; $cat[$c]['total'] += $x; $cat[$c]['n']++;
+            $big[] = ['id' => $t['id'], 'date' => $t['date'], 'payee' => $t['payee'], 'amount' => $x]; usort($big, fn($p1, $p2) => $p2['amount'] <=> $p1['amount']); $big = array_slice($big, 0, 8);
+            $dk = $t['date'] . '|' . $k . '|' . $a . '|' . $t['account_id']; $dup[$dk] = ($dup[$dk] ?? 0) + 1;
+        }
+    }
+    ksort($mon); $d = array_filter($dup, fn($c) => $c > 1); $dl = []; foreach ($d as $k => $c) { [$dt, $py, $am] = explode('|', $k); $dl[] = ['date' => $dt, 'payee' => $py, 'amount' => -(int)$am, 'count' => $c]; } usort($dl, fn($a, $b) => $b['date'] <=> $a['date']);
+    $top = fn($a) => array_slice(array_values((function ($a) { uasort($a, fn($x, $y) => $y['total'] <=> $x['total']); return $a; })($a)), 0, 10);
+    return ['count' => $n, 'income' => $inc, 'expense' => $exp, 'avg_expense' => $ne ? (int)round($exp / $ne) : 0, 'months' => array_values($mon), 'payees' => $top($pay), 'categories' => $top($cat), 'biggest' => $big, 'dow' => array_values($dows), 'duplicates' => array_slice($dl, 0, 15)];
+});
 $r->get('/transactions/{id}', function ($p) { $u = uid(); $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$t) throw new ApiError('No encontrada', 404); $t['splits'] = all('SELECT * FROM splits WHERE transaction_id=?', [$t['id']]); if ($t['transfer_id']) $t['transfer_account_id'] = val('SELECT account_id FROM transactions WHERE id=?', [$t['transfer_id']]); return $t; });
 function saveSplits(int $txId, array $splits): void { q('DELETE FROM splits WHERE transaction_id=?', [$txId]); foreach ($splits as $s) insert('splits', ['transaction_id' => $txId, 'category_id' => !empty($s['category_id']) ? (int)$s['category_id'] : null, 'amount' => (int)$s['amount'], 'memo' => $s['memo'] ?? null]); }
 $r->post('/transactions', function () {

@@ -1,5 +1,6 @@
 import { state, get, post, put, qs, esc, icon, money, moneyCls, fmtDate, catOptions, accountOptions, empty, toast, confirmBox, debounce, download, today, loading, monthLabel, typeLabel } from '../core.js';
 import { openTxForm } from './txform.js';
+import { renderInsights } from './transactions-insights.js';
 import { accountsPanelHTML, bindAccountsPanel } from './acctpanel.js';
 
 export async function render(el, { query }) {
@@ -10,8 +11,9 @@ export async function render(el, { query }) {
     switch (f.range) { case 'month': return [`${y}-${p(m + 1)}-01`, '']; case 'last': return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))]; case '90': return [iso(new Date(Date.now() - 90 * 864e5)), '']; case 'year': return [`${y}-01-01`, '']; case 'custom': return [f.from, f.to]; default: return ['', '']; }
   };
   el.innerHTML = `<div class="with-panel"><div id="panel"></div><div style="min-width:0">
-    <div class="page-head" style="margin-bottom:14px"><h1>Transacciones</h1><div class="actions"><button class="btn" id="exp">${icon('download', 'sm')} CSV</button><a class="btn" href="#/settings/import">${icon('upload', 'sm')} Importar</a></div></div>
+    <div class="page-head" style="margin-bottom:14px"><h1>Transacciones</h1><div class="actions"><button class="btn" id="insb">${icon('bar-chart', 'sm')} Análisis</button><button class="btn" id="exp">${icon('download', 'sm')} CSV</button><a class="btn" href="#/settings/import">${icon('upload', 'sm')} Importar</a></div></div>
     <div class="tabs" id="tabs" style="margin-bottom:14px"><button data-t="">Todas</button><button data-t="expense">Gastos</button><button data-t="income">Ingresos</button><button data-t="transfer">Transferencias</button></div>
+    <div id="ins" style="display:none;margin-bottom:14px"></div>
     <div class="card pad" id="hdr" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"></div>
     <div class="card" id="remwrap" style="margin-bottom:14px;display:none"><div class="card-head"><h2>Recordatorios</h2><button class="btn ghost icon-only sm" id="remtoggle">${icon('chevron-down', 'sm')}</button></div><div class="card-body"><div class="reminders" id="rem"></div></div></div>
     <div class="card"><div class="card-head" style="padding-bottom:12px"><div><h2>Transacciones</h2><div class="muted" id="sumline" style="font-size:12.5px">&nbsp;</div></div><div class="actions"><button class="btn primary sm" id="new">${icon('plus', 'sm')} Nueva</button></div></div>
@@ -31,6 +33,7 @@ export async function render(el, { query }) {
   const chips = () => { el.querySelectorAll('[data-q]').forEach((b) => { const k = b.dataset.q; b.classList.toggle('on', k === 'range' ? f.range === 'month' : !!f[k]); }); };
   const load = async (append = false) => {
     const [from, to] = rangeDates(); if (!append) { f.offset = 0; rows = []; $('#tb').innerHTML = `<tr><td colspan="8">${loading()}</td></tr>`; }
+    const prm = { q: f.q, account_id: f.account_id, category_id: f.category_id, type: f.type, from, to, uncategorized: f.uncategorized, unreviewed: f.unreviewed, large: f.large, excluded: f.excluded, status: f.status, min: f.min, max: f.max }; f.prm = prm; if (f.insOpen) renderInsights($('#ins'), prm);
     const r = await get('/transactions' + qs({ q: f.q, account_id: f.account_id, category_id: f.category_id, type: f.type, from, to, uncategorized: f.uncategorized, unreviewed: f.unreviewed, large: f.large, excluded: f.excluded, status: f.status, min: f.min, max: f.max, sort: f.sort, dir: f.dir, limit: f.limit, offset: f.offset }));
     rows = rows.concat(r.rows); total = r.count; sums = r;
     $('#sumline').innerHTML = `${r.count.toLocaleString()} transacciones · ingresos <b class="pos">${money(r.income)}</b> · gastos <b class="neg">${money(r.expense)}</b>`;
@@ -74,6 +77,7 @@ export async function render(el, { query }) {
   $('#bulkex').onclick = () => bulkDo({ action: 'excluded', value: 1 }, 'Excluidas de informes');
   $('#bulkdel').onclick = async () => { if (await confirmBox(`¿Eliminar ${sel.size} transacciones?`)) bulkDo({ action: 'delete' }, 'Eliminadas'); };
   $('#new').onclick = () => openTxForm({ account_id: f.account_id, onSaved: async () => { const { refreshState } = await import('../core.js'); await refreshState(); drawPanel(); load(); } });
+  $('#insb').onclick = () => { f.insOpen = !f.insOpen; $('#ins').style.display = f.insOpen ? 'block' : 'none'; $('#insb').classList.toggle('primary', f.insOpen); if (f.insOpen) renderInsights($('#ins'), f.prm || {}); };
   $('#exp').onclick = () => download('/export/csv' + qs({ account_id: f.account_id }));
   $('#q').addEventListener('input', debounce((e) => { f.q = e.target.value; load(); }, 300));
   // ---- popovers: date, filter, columns, menu ----
