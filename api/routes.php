@@ -120,7 +120,7 @@ $r->get('/bootstrap', function () {
 });
 
 // ---------- Accounts ----------
-$acctFields = ['name', 'type', 'institution', 'currency', 'closed', 'hidden', 'notes', 'credit_limit', 'apr'];
+$acctFields = ['name', 'type', 'institution', 'currency', 'closed', 'hidden', 'notes', 'credit_limit', 'apr', 'due_day'];
 $r->get('/accounts/insights', function () {
     $u = uid(); $accts = Finance::balances($u); $today = date('Y-m-d'); $out = [];
     $months = []; for ($i = 11; $i >= 0; $i--) $months[] = date('Y-m-t', strtotime(date('Y-m-01') . " -$i months"));
@@ -132,13 +132,13 @@ $r->get('/accounts/insights', function () {
         foreach ($tx as $t) if ($t['date'] >= $d30) { $n30++; if ($t['amount'] > 0) $in += $t['amount']; else $outv += -$t['amount']; }
         $last = val('SELECT MAX(date) FROM transactions WHERE account_id=?', [$id]);
         $limit = (int)($a['credit_limit'] ?? 0); $apr = (int)($a['apr'] ?? 0); $util = ($a['type'] === 'credit' && $limit > 0 && $bal < 0) ? round(-$bal / $limit * 100, 1) : null;
-        $out[] = ['id' => $id, 'series' => $series, 'in30' => $in, 'out30' => $outv, 'n30' => $n30, 'last' => $last, 'stale' => !$a['closed'] && $bal !== 0 && in_array($a['type'], ['checking', 'savings', 'credit', 'cash'], true) && $a['tx_count'] > 0 && $last && $last < date('Y-m-d', strtotime('-45 days')), 'utilization' => $util, 'monthly_interest' => ($bal < 0 && $apr > 0) ? (int)round(-$bal * $apr / 10000 / 12) : 0, 'change_12m' => $bal - $series[0]];
+        $out[] = ['id' => $id, 'series' => $series, 'in30' => $in, 'out30' => $outv, 'n30' => $n30, 'last' => $last, 'stale' => !$a['closed'] && $bal !== 0 && in_array($a['type'], ['checking', 'savings', 'credit', 'cash'], true) && $a['tx_count'] > 0 && $last && $last < date('Y-m-d', strtotime('-45 days')), 'utilization' => $util, 'next_due' => (function () use ($a) { $dd = (int)($a['due_day'] ?? 0); if (!$dd || $a['type'] !== 'credit') return null; $y = (int)date('Y'); $m = (int)date('n'); $mk = fn($y, $m) => sprintf('%04d-%02d-%02d', $y, $m, min($dd, (int)date('t', mktime(0, 0, 0, $m, 1, $y)))); $d = $mk($y, $m); if ($d < date('Y-m-d')) { $m++; if ($m > 12) { $m = 1; $y++; } $d = $mk($y, $m); } return $d; })(), 'monthly_interest' => ($bal < 0 && $apr > 0) ? (int)round(-$bal * $apr / 10000 / 12) : 0, 'change_12m' => $bal - $series[0]];
     }
     return ['accounts' => $out];
 });
 $r->post('/accounts', function () {
     $u = uid(); $b = body(); if (trim((string)($b['name'] ?? '')) === '') throw new ApiError('Nombre requerido');
-    $id = insert('accounts', ['user_id' => $u, 'name' => trim($b['name']), 'type' => $b['type'] ?? 'checking', 'institution' => $b['institution'] ?? null, 'currency' => $b['currency'] ?? 'USD', 'opening_balance' => (int)($b['opening_balance'] ?? 0), 'credit_limit' => (int)($b['credit_limit'] ?? 0), 'apr' => (int)($b['apr'] ?? 0), 'notes' => $b['notes'] ?? null, 'created_at' => now()]);
+    $id = insert('accounts', ['user_id' => $u, 'name' => trim($b['name']), 'type' => $b['type'] ?? 'checking', 'institution' => $b['institution'] ?? null, 'currency' => $b['currency'] ?? 'USD', 'opening_balance' => (int)($b['opening_balance'] ?? 0), 'credit_limit' => (int)($b['credit_limit'] ?? 0), 'apr' => (int)($b['apr'] ?? 0), 'due_day' => (int)($b['due_day'] ?? 0), 'notes' => $b['notes'] ?? null, 'created_at' => now()]);
     Finance::snapshot($u); return ['id' => $id];
 });
 $r->put('/accounts/{id}', function ($p) use ($acctFields) {
@@ -313,9 +313,9 @@ $r->get('/networth', function () {
     return ['current' => Finance::networth($u), 'history' => Finance::networthSeries($u), 'accounts' => $bal];
 });
 $r->get('/budget/history', function () {
-    $u = uid(); $n = max(3, min(24, (int)($_GET['months'] ?? 12))); $out = []; $cats = Reports::categoryTree($u); $per = [];
+    $u = uid(); $n = max(3, min(24, (int)($_GET['months'] ?? 12))); $out = []; $per = []; $end = preg_match('/^\d{4}-\d{2}$/', $_GET['end'] ?? '') ? $_GET['end'] : date('Y-m');
     for ($i = $n - 1; $i >= 0; $i--) {
-        $m = date('Y-m', strtotime(date('Y-m-01') . " -$i months")); $b = Reports::budgetFor($u, $m); $bt = 0; $bs = 0;
+        $m = date('Y-m', strtotime($end . '-01' . " -$i months")); $b = Reports::budgetFor($u, $m); $bt = 0; $bs = 0;
         foreach ($b['categories'] as $c) { if ($c['budget'] > 0) { $bt += $c['budget']; $bs += $c['spent']; } $per[$c['category_id']]['name'] = $c['name']; $per[$c['category_id']]['color'] = $c['color']; $per[$c['category_id']]['budget'][] = $c['budget']; $per[$c['category_id']]['spent'][] = $c['spent']; }
         $out[] = ['month' => $m, 'budget' => $bt, 'spent' => $bs, 'income' => $b['income_actual'], 'total_spent' => array_sum(array_column($b['categories'], 'spent'))];
     }

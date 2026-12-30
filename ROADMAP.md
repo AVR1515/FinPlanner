@@ -214,3 +214,9 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 ## Hito 21 — Analítica avanzada en Patrimonio y Plan de gastos
 - Patrimonio: cambio 1/3/12 meses, composición apilada de activos y deuda, activos vs. deuda, proyección a 12 meses con rango, mejores/peores meses e hitos.
 - Plan de gastos: cumplimiento del plan (12 meses), plan vs. real, ingresos vs. gasto, tabla por categoría con tendencia, estado y sugerencia aplicable (`GET /budget/history`).
+
+## Hito 22 — Transacciones, Cuentas y Plan de gastos a fondo
+- Transacciones: panel «Análisis» sobre los filtros activos (flujo mensual, categorías, comercios, compras grandes, día de la semana, posibles duplicados).
+- Editor de transacción (modal centrado con fondo difuminado): marcar, excluir, revisada, nº de cheque, nota, recurrente, crear regla, seguir reembolso, adjuntos (imagen/PDF, 3 MB) y navegación anterior/siguiente.
+- Cuentas: tendencia a 12 meses, avisos de inactividad, límite/APR/día de pago, resumen de tarjetas (límite, disponible, uso con etiqueta, pagos próximos), gráficos de distribución y deuda.
+- Plan de gastos: detalle por categoría (progreso, últimos 6 meses con promedio y plan, transacciones del mes).
