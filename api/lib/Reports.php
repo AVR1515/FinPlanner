@@ -66,20 +66,32 @@ class Reports {
         }
         usort($out, fn($a, $b) => strcmp($a['date'], $b['date'])); return $out;
     }
-    public static function alerts(int $uid): array {
-        $a = []; $m = date('Y-m'); $b = self::budgetFor($uid, $m);
-        foreach ($b['categories'] as $c) if ($c['budget'] > 0) {
-            $pct = $c['spent'] / $c['budget'];
-            if ($pct > 1) $a[] = ['level' => 'danger', 'text' => "Sobregasto en {$c['name']}: " . round($pct * 100) . '% del presupuesto'];
-            elseif ($pct > .85) $a[] = ['level' => 'warn', 'text' => "{$c['name']} está al " . round($pct * 100) . '% del presupuesto'];
-        }
-        foreach (Finance::balances($uid) as $x) if (in_array($x['type'], ['checking']) && !$x['closed'] && $x['balance'] < 50000 && ($x['last_tx'] ?? '') >= date('Y-m-d', strtotime('-90 days'))) $a[] = ['level' => 'warn', 'text' => "Saldo bajo en {$x['name']}"];
-        $big = one('SELECT payee, amount, date FROM transactions WHERE user_id=? AND transfer_id IS NULL AND amount<-50000 AND date>=? ORDER BY amount LIMIT 1', [$uid, date('Y-m-d', strtotime('-14 days'))]);
-        if ($big) $a[] = ['level' => 'info', 'text' => 'Cargo grande reciente: ' . $big['payee']];
-        $un = (int)val('SELECT COUNT(*) FROM transactions WHERE user_id=? AND category_id IS NULL AND is_split=0 AND transfer_id IS NULL', [$uid]);
-        if ($un) $a[] = ['level' => 'info', 'text' => "$un transacciones sin categoría"];
-        return $a;
+    public const ALERT_DEFAULTS = ['thresholds' => [80, 100], 'pace' => true, 'low_balance' => 500, 'big_charge' => 500, 'bills_days' => 3, 'uncategorized' => true, 'email' => false];
+    public static function alertPrefs(int $uid): array {
+        $s = json_decode((string)val('SELECT settings FROM users WHERE id=?', [$uid]) ?: '{}', true) ?: [];
+        return array_merge(self::ALERT_DEFAULTS, is_array($s['alert_prefs'] ?? null) ? $s['alert_prefs'] : []);
     }
+    /** Alertas activas (sin las descartadas). Cada una: key estable, level, kind, text, link. */
+    public static function alerts(int $uid, bool $all = false): array {
+        $P = self::alertPrefs($uid); $a = []; $m = date('Y-m'); $b = self::budgetFor($uid, $m); $thr = array_values(array_filter(array_map('intval', (array)$P['thresholds'])));
+        sort($thr); $dayFrac = max(1, (int)date('j')) / (int)date('t'); $tb = 0; $ts = 0;
+        foreach ($b['categories'] as $c) if ($c['budget'] > 0) {
+            $pct = $c['spent'] / $c['budget'] * 100; $tb += $c['budget']; $ts += $c['spent']; $hit = null; foreach ($thr as $t) if ($pct >= $t) $hit = $t;
+            if ($hit !== null) $a[] = ['key' => "b:{$c['category_id']}:$m:$hit", 'kind' => 'budget', 'level' => $hit >= 100 ? 'danger' : 'warn', 'link' => '#/budget', 'text' => ($hit >= 100 ? "Te pasaste en {$c['name']}: " : "{$c['name']} va al ") . round($pct) . '% del presupuesto (' . self::usd($c['spent']) . ' de ' . self::usd($c['budget']) . ')'];
+            elseif (!empty($P['pace']) && $dayFrac >= .25 && $c['spent'] / $dayFrac > $c['budget'] * 1.1 && $pct < 100) $a[] = ['key' => "p:{$c['category_id']}:$m", 'kind' => 'pace', 'level' => 'info', 'link' => '#/budget', 'text' => "A este ritmo superarás {$c['name']}: proyectas " . self::usd((int)round($c['spent'] / $dayFrac)) . ' vs. ' . self::usd($c['budget']) . ' presupuestados'];
+        }
+        if ($tb > 0 && $ts / $tb * 100 >= 100) $a[] = ['key' => "bt:$m", 'kind' => 'budget', 'level' => 'danger', 'link' => '#/budget', 'text' => 'Tu gasto total del mes ya superó el presupuesto total (' . self::usd($ts) . ' de ' . self::usd($tb) . ')'];
+        $lb = (int)round(((float)$P['low_balance']) * 100);
+        if ($lb > 0) foreach (Finance::balances($uid) as $x) if ($x['type'] === 'checking' && !$x['closed'] && $x['balance'] < $lb && ($x['last_tx'] ?? '') >= date('Y-m-d', strtotime('-90 days'))) $a[] = ['key' => "lb:{$x['id']}:" . date('Y-m'), 'kind' => 'balance', 'level' => 'warn', 'link' => '#/accounts', 'text' => "Saldo bajo en {$x['name']}: " . self::usd((int)$x['balance'])];
+        $bc = (int)round(((float)$P['big_charge']) * 100);
+        if ($bc > 0) foreach (all('SELECT id, payee, amount, date FROM transactions WHERE user_id=? AND transfer_id IS NULL AND amount<=? AND date>=? ORDER BY amount LIMIT 3', [$uid, -$bc, date('Y-m-d', strtotime('-14 days'))]) as $t) $a[] = ['key' => "big:{$t['id']}", 'kind' => 'charge', 'level' => 'info', 'link' => '#/transactions', 'text' => "Cargo grande: {$t['payee']} " . self::usd(-(int)$t['amount']) . ' el ' . $t['date']];
+        $bd = (int)$P['bills_days'];
+        if ($bd > 0) foreach (all('SELECT id, name, amount, next_date, autopay FROM recurring WHERE user_id=? AND kind=? AND active=1 AND next_date>=? AND next_date<=? ORDER BY next_date', [$uid, 'bill', date('Y-m-d'), date('Y-m-d', strtotime("+$bd days"))]) as $r) { $d = (int)round((strtotime($r['next_date']) - strtotime(date('Y-m-d'))) / 86400); $a[] = ['key' => "bill:{$r['id']}:{$r['next_date']}", 'kind' => 'bill', 'level' => $d <= 1 ? 'warn' : 'info', 'link' => '#/bills', 'text' => $r['name'] . ' (' . self::usd(abs((int)$r['amount'])) . ') ' . ($d === 0 ? 'vence hoy' : ($d === 1 ? 'vence mañana' : "vence en $d días")) . ($r['autopay'] ? ' · pago automático' : '')]; }
+        if (!empty($P['uncategorized'])) { $un = (int)val('SELECT COUNT(*) FROM transactions WHERE user_id=? AND category_id IS NULL AND is_split=0 AND transfer_id IS NULL', [$uid]); if ($un) $a[] = ['key' => 'unc:' . date('Y-m'), 'kind' => 'review', 'level' => 'info', 'link' => '#/transactions', 'text' => "$un transacciones sin categoría"]; }
+        if (!$all) { $off = array_column(all('SELECT akey FROM alert_state WHERE user_id=? AND until>=?', [$uid, date('Y-m-d')]), 'akey'); $a = array_values(array_filter($a, fn($x) => !in_array($x['key'], $off, true))); }
+        $ord = ['danger' => 0, 'warn' => 1, 'info' => 2]; usort($a, fn($x, $y) => $ord[$x['level']] <=> $ord[$y['level']]); return $a;
+    }
+    public static function usd(int $c): string { return '$' . number_format(abs($c) / 100, abs($c) >= 100000 ? 0 : 2); }
     public static function insights(int $uid): array {
         $cats = self::categoryTree($uid); $cur = self::spendByRoot($uid, date('Y-m-01'), date('Y-m-t')); $out = [];
         $f = date('Y-m-01', strtotime('-3 months')); $t = date('Y-m-t', strtotime('-1 month')); $avg = self::spendByRoot($uid, $f, $t);

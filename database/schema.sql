@@ -299,3 +299,10 @@ CREATE TABLE IF NOT EXISTS spend_watch (
   color VARCHAR(9),
   created_at VARCHAR(25) NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS alert_state (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  akey VARCHAR(120) NOT NULL,
+  until VARCHAR(10) NOT NULL
+);

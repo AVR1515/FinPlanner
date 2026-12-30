@@ -306,3 +306,12 @@ a.tile:hover { border-color: var(--accent); }
   .btn, .card.hover, a.card, .tile { transition: transform .15s, box-shadow .2s, background .15s, border-color .15s; } .btn:active { transform: scale(.97); } a.card:hover, .tile:hover { transform: translateY(-2px); box-shadow: var(--shadow-md, 0 8px 24px rgba(0,0,0,.08)); }
   .overlay .modal { animation: pop .22s cubic-bezier(.2,.8,.2,1) both; } .toast { animation: rise .3s both; } .nav a { transition: background .15s, color .15s, padding-left .15s; } .nav a:hover { padding-left: 13px; }
 }
+
+/* ===== Paleta de comandos ===== */
+.pal-ov { align-items: start; padding-top: 12vh; } .pal { width: min(640px, 94vw); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 24px 80px rgba(8,12,22,.35); overflow: hidden; animation: pop .16s both; }
+.pal-in { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); color: var(--text-3); } .pal-in input { flex: 1; border: 0; outline: 0; background: transparent; font: inherit; font-size: 16px; color: var(--text); }
+.pal kbd { font: 600 11px/1 inherit; padding: 3px 6px; border-radius: 5px; background: var(--surface-3); color: var(--text-2); border: 1px solid var(--border); }
+.pal-list { max-height: min(55vh, 420px); overflow-y: auto; padding: 6px; } .pal-g { padding: 10px 10px 4px; font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
+.pal-i { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px; cursor: pointer; } .pal-i.sel { background: var(--accent-soft); color: var(--accent); } .pal-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; } .pal-s { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.pal-empty { padding: 28px; text-align: center; color: var(--text-3); } .pal-foot { display: flex; gap: 16px; padding: 9px 16px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); background: var(--surface-2); } .pal-foot kbd { margin-right: 3px; }
+@media (max-width: 700px) { .pal-foot { display: none; } .pal-ov { padding-top: 6vh; } }

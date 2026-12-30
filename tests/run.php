@@ -144,6 +144,17 @@ t('SimpleFIN: enlaza el movimiento repetido, importa el nuevo y ajusta el saldo'
 [, $res2] = call('POST', '/connections/' . $pv['id'] . '/links', ['links' => [['sf_id' => 'A1', 'action' => 'link', 'account_id' => $mb['id']], ['sf_id' => 'A2', 'action' => 'ignore']]]); [, $lst1] = call('GET', '/connections');
 t('SimpleFIN: volver a sincronizar no duplica y la conexión queda activa con etiqueta', $res2['transactions_new'] === 0 && $lst1[0]['status'] === 'active' && $lst1[0]['label'] === 'Mock Bank' && $lst1[0]['accounts'] === 1, json_encode($lst1[0]));
 (new PDO('sqlite:' . $db))->exec('DELETE FROM bank_connections');
+[, $al0] = call('GET', '/alerts'); [, $pf] = call('GET', '/alerts/prefs'); t('alertas: devuelven key, level y link; prefs con valores por defecto', is_array($al0) && ($al0 === [] || isset($al0[0]['key'], $al0[0]['link'])) && $pf['thresholds'] === [80, 100] && $pf['bills_days'] === 3, json_encode($pf));
+[, $cat] = call('POST', '/categories', ['name' => 'AlertaTest', 'kind' => 'expense']); [, $bm] = call('GET', '/budget?month=' . date('Y-m')); call('PUT', '/budget', ['category_id' => $cat['id'], 'month' => date('Y-m'), 'amount' => 10000]);
+[, $ab] = call('POST', '/accounts', ['name' => 'Alert Acct', 'type' => 'checking']); call('POST', '/transactions', ['account_id' => $ab['id'], 'date' => date('Y-m-d'), 'amount' => -8500, 'payee' => 'Gasto alerta', 'category_id' => $cat['id'], 'no_rules' => 1]);
+[, $al1] = call('GET', '/alerts'); $mine = array_values(array_filter($al1, fn($x) => str_contains($x['text'], 'AlertaTest')));
+t('alertas: umbral 80% de presupuesto se dispara', count($mine) === 1 && $mine[0]['level'] === 'warn' && $mine[0]['kind'] === 'budget', json_encode($mine));
+call('POST', '/transactions', ['account_id' => $ab['id'], 'date' => date('Y-m-d'), 'amount' => -3000, 'payee' => 'Gasto alerta 2', 'category_id' => $cat['id'], 'no_rules' => 1]);
+[, $al2] = call('GET', '/alerts'); $m2 = array_values(array_filter($al2, fn($x) => str_contains($x['text'], 'AlertaTest'))); t('alertas: al pasar del 100% escala a peligro', count($m2) === 1 && $m2[0]['level'] === 'danger', json_encode($m2));
+call('POST', '/alerts/dismiss', ['key' => $m2[0]['key']]); [, $al3] = call('GET', '/alerts'); t('alertas: descartar la oculta', count(array_filter($al3, fn($x) => str_contains($x['text'], 'AlertaTest'))) === 0);
+call('POST', '/alerts/restore'); call('PUT', '/alerts/prefs', ['thresholds' => [50], 'pace' => 0, 'low_balance' => 0, 'big_charge' => 0, 'bills_days' => 0, 'uncategorized' => 0, 'email' => 0]); [, $al4] = call('GET', '/alerts'); [, $pf2] = call('GET', '/alerts/prefs');
+t('alertas: las preferencias cambian lo que se avisa', $pf2['thresholds'] === [50] && count(array_filter($al4, fn($x) => $x['kind'] !== 'budget')) === 0, json_encode($pf2));
+call('PUT', '/alerts/prefs', ['thresholds' => [80, 100], 'pace' => 1, 'low_balance' => 500, 'big_charge' => 500, 'bills_days' => 3, 'uncategorized' => 1, 'email' => 0]);
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);

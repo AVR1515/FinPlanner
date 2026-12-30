@@ -269,3 +269,7 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 ## Hito 32 — Movimiento y gráficos avanzados
 - Capa de movimiento global (fx.js + CSS): entrada escalonada de páginas y tarjetas, barras que crecen, líneas que se dibujan, donas que se expanden, números que cuentan, cruz de lectura al pasar el cursor en gráficos de línea. Respeta «reducir movimiento».
 - Gráficos nuevos: treemap, cascada y Pareto (Análisis → Visual).
+
+## Hito 33 — Alertas de presupuesto y paleta de comandos
+- Alertas configurables (umbrales 50–120%, ritmo de gasto, saldo bajo, cargo grande, facturas por vencer, sin categoría), con descarte, aviso al entrar, notificaciones del navegador y resumen por correo (`api/cron/alerts.php`).
+- Paleta de comandos (Ctrl/Cmd+K): pantallas, acciones, cuentas, categorías y búsqueda de transacciones, con búsqueda aproximada y teclado.

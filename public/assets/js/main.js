@@ -3,6 +3,8 @@ import { loginWithPasskey, passkeysSupported } from './passkeys.js';
 import { modal, state, get, post, $, $$, esc, icon, refreshState, applyTheme, toast, loading, api } from './core.js';
 import { openTxForm } from './views/txform.js';
 import { initFx } from './fx.js';
+import { initPalette } from './palette.js';
+import { loadAlerts, announce, openAlerts, openAlertPrefs } from './alerts-ui.js';
 
 const NAV = [
   ['dashboard', 'Dashboard', 'layout-dashboard'], ['transactions', 'Transacciones', 'arrow-left-right'], ['accounts', 'Cuentas', 'landmark'], ['networth', 'Patrimonio', 'trending-up'],
@@ -61,7 +63,7 @@ function renderShell() {
   $('#root').innerHTML = `<div class="app ${localStorage.getItem('fp_rail') === '1' ? 'collapsed' : ''}"><aside class="sidebar" id="sidebar"><div class="brand"><span class="brand-mark">${icon('trending-up')}</span><span class="brand-text">FinPlanner</span></div><nav class="nav">${nav}</nav>
     <div class="sidebar-foot"><button class="btn ghost sm" id="rail" title="Contraer menú" aria-label="Contraer menú">${icon('chevron-left', 'sm')}<span class="rail-text">Contraer</span></button></div></aside>
     <div class="main"><header class="topbar"><button class="btn ghost icon-only menu-btn" id="menu" aria-label="Menú">${icon('menu')}</button>
-      <div class="search">${icon('search', 'sm')}<input class="input" id="gsearch" placeholder="Buscar transacciones…" aria-label="Buscar"></div><div class="spacer"></div>
+      <div class="search">${icon('search', 'sm')}<input class="input" id="gsearch" placeholder="Buscar transacciones…  (Ctrl K: comandos)" aria-label="Buscar"></div><div class="spacer"></div>
       <a class="btn ask-ai" href="#/ai">${icon('sparkles', 'sm')}<span class="hide-m">Preguntar a la IA</span></a><button class="btn ghost icon-only" id="help" title="Ayuda" aria-label="Ayuda">${icon('help-circle')}</button><a class="btn ghost icon-only" href="#/settings" title="Ajustes" aria-label="Ajustes">${icon('settings')}</a><button class="btn ghost icon-only bell" id="bell" title="Notificaciones" aria-label="Notificaciones">${icon('bell')}</button><button class="btn ghost icon-only" id="theme" title="Cambiar tema" aria-label="Cambiar tema">${icon('moon')}</button>
       <button class="btn" id="refresh" title="Actualizar cuentas conectadas">${icon('refresh-cw', 'sm')}<span class="hide-m">Actualizar</span></button><button class="btn" id="quick" title="Entrada rápida (Q)">${icon('zap', 'sm')}<span class="hide-m">Rápida</span></button><button class="btn primary" id="addtx">${icon('plus', 'sm')}<span class="hide-m">Nueva transacción</span></button><button class="avatar avatar-btn" id="avatar" title="Mi cuenta" aria-label="Mi cuenta">${esc((state.user.name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</button></header>
       <main class="content" id="view"></main></div><a class="fab-ai" href="#/ai" title="Preguntar a la IA" aria-label="Preguntar a la IA">${icon('sparkles')}</a></div>`;
@@ -104,8 +106,9 @@ function renderShell() {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     localStorage.setItem('fp_theme', next); applyTheme(next); setIcon(); state.settings.theme = next; api('PUT', '/settings', { theme: next }).catch(() => {});
   };
-  get('/alerts').then((a) => { if (a.length) $('#bell').insertAdjacentHTML('beforeend', `<span class="badge">${a.length}</span>`); state.alerts = a; }).catch(() => {});
-  $('#bell').onclick = () => modal({ title: 'Notificaciones', body: (state.alerts || []).map((a) => `<div class="alert ${a.level}">${icon(a.level === 'info' ? 'info' : 'alert-triangle', 'sm')}<span>${esc(a.text)}</span></div>`).join('') || '<div class="sub">No tienes notificaciones. ✓</div>' });
+  loadAlerts().then((a) => setTimeout(() => announce(a), 1200)).catch(() => {});
+  $('#bell').onclick = openAlerts;
+  initPalette({ newTx: () => openTxForm({ onSaved: () => route() }), quick: () => openQuick(() => route()), refresh: () => $('#refresh')?.click(), theme: () => $('#theme').click(), alerts: openAlerts, alertPrefs: openAlertPrefs, sidebar: () => $('#rail')?.click() });
   window.addEventListener('hashchange', route);
   window.addEventListener('keydown', (e) => { if (e.key === '/' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); $('#gsearch').focus(); } });
 }

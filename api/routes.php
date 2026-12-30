@@ -678,6 +678,14 @@ $r->post('/reconcile/{id}', function ($p) {
 
 // ---------- Health score, spending analysis, alerts, review ----------
 $r->get('/alerts', fn() => Reports::alerts(uid()));
+$r->post('/alerts/dismiss', function () { $u = uid(); $k = trim((string)inp('key')); if ($k === '') throw new ApiError('Falta la alerta'); $days = max(1, min(90, (int)(inp('days') ?: 45)));
+    if (!one('SELECT id FROM alert_state WHERE user_id=? AND akey=?', [$u, $k])) insert('alert_state', ['user_id' => $u, 'akey' => $k, 'until' => date('Y-m-d', strtotime("+$days days"))]); else q('UPDATE alert_state SET until=? WHERE user_id=? AND akey=?', [date('Y-m-d', strtotime("+$days days")), $u, $k]);
+    q('DELETE FROM alert_state WHERE user_id=? AND until<?', [$u, date('Y-m-d', strtotime('-1 day'))]); return ['ok' => true]; });
+$r->post('/alerts/restore', function () { q('DELETE FROM alert_state WHERE user_id=?', [uid()]); return ['ok' => true]; });
+$r->get('/alerts/prefs', fn() => Reports::alertPrefs(uid()));
+$r->put('/alerts/prefs', function () { $u = uid(); $b = body(); $cur = Reports::alertPrefs($u); $th = array_values(array_unique(array_filter(array_map('intval', (array)($b['thresholds'] ?? $cur['thresholds'])), fn($x) => $x >= 10 && $x <= 300))); sort($th);
+    $new = ['thresholds' => $th ?: [100], 'pace' => !empty($b['pace']), 'low_balance' => max(0, (float)($b['low_balance'] ?? 0)), 'big_charge' => max(0, (float)($b['big_charge'] ?? 0)), 'bills_days' => max(0, min(30, (int)($b['bills_days'] ?? 0))), 'uncategorized' => !empty($b['uncategorized']), 'email' => !empty($b['email'])];
+    $s = json_decode((string)val('SELECT settings FROM users WHERE id=?', [$u]) ?: '{}', true) ?: []; $s['alert_prefs'] = $new; q('UPDATE users SET settings=? WHERE id=?', [json_encode($s), $u]); return $new; });
 $r->get('/health', fn() => Reports::health(uid()));
 $r->get('/review', fn() => Reports::review(uid()));
 $r->get('/spending', function () {
