@@ -142,3 +142,10 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - Transacciones: pestañas Todas/Gastos/Ingresos/Transferencias, recordatorios, filtros rápidos, grupos Pendientes/mes, revisada, excluir de informes, acciones masivas.
 - Nueva página **Gastos** con comparación contra el período anterior (mes/trimestre/año; categorías/beneficiarios/etiquetas).
 - Campana de notificaciones. Pendiente: "Preguntar a la IA" (requiere API key).
+
+## Hito 6 — Inteligencia artificial opcional (completado)
+- Desactivada por defecto; se activa al guardar una clave API propia (cifrada) en Ajustes → Inteligencia artificial.
+- Proveedores: Anthropic (Claude), OpenAI (ChatGPT), Google Gemini y cualquier endpoint compatible con OpenAI (OpenRouter, Groq, Mistral, DeepSeek, Ollama).
+- Asistente de chat con el contexto financiero, resumen del mes, recomendaciones, proyección, detección de suscripciones, categorización con IA (con vista previa) y análisis de conciliación.
+- Privacidad: por defecto solo se envían cifras agregadas; los nombres de comercios solo si el usuario lo permite.
+- Nueva página Salud financiera en el sidebar.

@@ -4,7 +4,7 @@ import { openTxForm } from './views/txform.js';
 const NAV = [
   ['dashboard', 'Dashboard', 'layout-dashboard'], ['transactions', 'Transacciones', 'arrow-left-right'], ['accounts', 'Cuentas', 'landmark'], ['networth', 'Patrimonio', 'trending-up'],
   ['budget', 'Plan de gastos', 'piggy-bank'], ['goals', 'Metas', 'target'], ['bills', 'Facturas e ingresos', 'calendar-clock'], ['planning', 'Planificación', 'calculator'],
-  ['investments', 'Inversiones', 'candlestick-chart'], ['watchlist', 'Lista de seguimiento', 'eye'], ['spending', 'Gastos', 'circle-dollar-sign'], ['reports', 'Informes', 'bar-chart-3'], ['settings', 'Ajustes', 'settings'],
+  ['investments', 'Inversiones', 'candlestick-chart'], ['watchlist', 'Lista de seguimiento', 'eye'], ['spending', 'Gastos', 'circle-dollar-sign'], ['health', 'Salud financiera', 'heart-pulse'], ['ai', 'Asistente IA', 'sparkles'], ['reports', 'Informes', 'bar-chart-3'], ['settings', 'Ajustes', 'settings'],
 ];
 const GROUPS = { dashboard: 'General', budget: 'Planificar', investments: 'Invertir', spending: 'Analizar' };
 const views = {};

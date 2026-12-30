@@ -16,7 +16,7 @@ export async function render(el) {
   const d = await get('/dashboard'); const range = { v: 'ytd' };
   const head = (t, link, sub) => `<div class="card-head"><div><h2>${t}</h2>${sub ? `<div class="muted" style="font-size:12.5px">${sub}</div>` : ''}</div>${link ? `<a href="${link[0]}">${link[1]}</a>` : ''}</div>`;
   const W = {
-    health: () => { const h = d.health; return `<div class="card"><div class="card-head"><h2>Salud financiera</h2></div><div class="card-body gauge-wrap">${gaugeArcs({ rings: [{ value: h.control, color: '#38bdf8', name: 'Control' }, { value: h.growth, color: '#a78bfa', name: 'Crecimiento' }, { value: h.resilience, color: '#3b82f6', name: 'Resiliencia' }], score: h.score, label: 'Puntaje de salud', size: 230 })}<div><span class="chip ${h.score >= 60 ? 'pos' : 'warn'}">${h.label}</span></div>
+    health: () => { const h = d.health; return `<div class="card"><div class="card-head"><h2>Salud financiera</h2><a href="#/health">Detalles</a></div><div class="card-body gauge-wrap">${gaugeArcs({ rings: [{ value: h.control, color: '#38bdf8', name: 'Control' }, { value: h.growth, color: '#a78bfa', name: 'Crecimiento' }, { value: h.resilience, color: '#3b82f6', name: 'Resiliencia' }], score: h.score, label: 'Puntaje de salud', size: 230 })}<div><span class="chip ${h.score >= 60 ? 'pos' : 'warn'}">${h.label}</span></div>
       <div class="gauge-sub"><div><span><i class="dot" style="background:#38bdf8"></i> Control</span><b>${h.control}</b></div><div><span><i class="dot" style="background:#a78bfa"></i> Crecimiento</span><b>${h.growth}</b></div><div><span><i class="dot" style="background:#3b82f6"></i> Resiliencia</span><b>${h.resilience}</b></div></div>
       <p class="sub" style="margin-top:12px;font-size:12.5px">${h.tips.length ? esc(h.tips[0]) : `Ahorras ${h.savings_rate}% de tus ingresos y tienes ${h.emergency_months} meses de gastos en efectivo.`}</p></div></div>`; },
     networth: () => `<div class="card" id="w-nw"></div>`,
@@ -44,7 +44,7 @@ export async function render(el) {
 
   const draw = () => {
     const c = cfg(); const vis = c.order.filter((k) => !c.hidden.includes(k));
-    el.innerHTML = `<div class="with-panel"><div>${accountsPanelHTML('')}</div><div><div class="page-head" style="margin-bottom:16px"><div><h1>Hola, ${esc(state.user.name.split(' ')[0])} 👋</h1></div><button class="btn" id="custom">${icon('settings', 'sm')} Personalizar</button></div><div class="dash-grid">${vis.map((k) => `<div class="${WIDGETS[k][1] === 2 ? 'w2' : ''}">${W[k]()}</div>`).join('')}</div></div></div>`;
+    el.innerHTML = `<div class="with-panel"><div>${accountsPanelHTML('')}</div><div><div class="page-head" style="margin-bottom:16px"><div><h1>Hola, ${esc(state.user.name.split(' ')[0])} 👋</h1></div><a class="btn" href="#/ai" style="margin-right:8px">✨ Preguntar a la IA</a><button class="btn" id="custom">${icon('settings', 'sm')} Personalizar</button></div><div class="dash-grid">${vis.map((k) => `<div class="${WIDGETS[k][1] === 2 ? 'w2' : ''}">${W[k]()}</div>`).join('')}</div></div></div>`;
     const bindNw = () => { const nw = el.querySelector('#w-nw'); if (!nw) return; nw.innerHTML = nwCard(); nw.querySelector('#nw-range').onchange = (e) => { range.v = e.target.value; bindNw(); }; };
     bindNw();
     bindAccountsPanel(el, (id) => { location.hash = id ? '#/transactions?account_id=' + id : '#/transactions'; });

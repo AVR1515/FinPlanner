@@ -1,13 +1,13 @@
 import { state, get, post, put, del, api, esc, icon, money, fmtDate, modal, toast, confirmBox, formData, empty, catOptions, catById, accountOptions, download, applyTheme, refreshState, loading } from '../core.js';
 
-const TABS = [['general', 'General', 'settings'], ['categories', 'Categorías', 'tag'], ['rules', 'Reglas', 'filter'], ['import', 'Importar', 'upload'], ['connections', 'Conexiones bancarias', 'link'], ['quotes', 'Cotizaciones', 'candlestick-chart'], ['data', 'Datos y respaldo', 'shield-check']];
+const TABS = [['general', 'General', 'settings'], ['categories', 'Categorías', 'tag'], ['rules', 'Reglas', 'filter'], ['import', 'Importar', 'upload'], ['connections', 'Conexiones bancarias', 'link'], ['quotes', 'Cotizaciones', 'candlestick-chart'], ['ai', 'Inteligencia artificial', 'sparkles'], ['data', 'Datos y respaldo', 'shield-check']];
 export async function render(el, { sub }) {
   let tab = sub[0] || 'general';
   const draw = () => {
     el.innerHTML = `<div class="page-head"><div><h1>Ajustes</h1><p>Configura tu cuenta, tus datos y tus conexiones.</p></div></div><div class="grid" style="grid-template-columns:220px 1fr;align-items:start" id="sg"><div class="card pad nav" style="padding:8px">${TABS.map(([k, l, ic]) => `<a href="#/settings/${k}" class="${tab === k ? 'active' : ''}">${icon(ic)}<span>${l}</span></a>`).join('')}</div><div id="pane"></div></div>`;
     if (innerWidth < 900) el.querySelector('#sg').style.gridTemplateColumns = '1fr';
     el.querySelectorAll('#sg .nav a').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); tab = a.getAttribute('href').split('/')[2]; history.replaceState(null, '', '#/settings/' + tab); draw(); }));
-    ({ general, categories, rules, import: importer, connections, quotes, data })[tab](el.querySelector('#pane'));
+    ({ general, categories, rules, import: importer, connections, quotes, ai, data })[tab](el.querySelector('#pane'));
   };
 
   function general(p) {
@@ -96,6 +96,23 @@ export async function render(el, { sub }) {
     const kf = p.querySelector('#kf'), sel = p.querySelector('[name=provider]'); const tog = () => (kf.style.display = sel.value === 'finnhub' ? '' : 'none'); sel.onchange = tog; tog();
     p.querySelector('#qf').onsubmit = async (e) => { e.preventDefault(); await put('/quotes/settings', formData(e.target)); toast('Guardado'); quotes(p); };
     p.querySelector('#test').onclick = async (e) => { e.target.disabled = true; try { const r = await post('/quotes/refresh'); toast(`${r.updated} actualizados` + (Object.keys(r.errors).length ? ` · ${Object.keys(r.errors).length} sin datos` : ''), r.updated ? '' : 'error'); } catch (err) { toast(err.message, 'error'); } e.target.disabled = false; };
+  }
+
+  async function ai(p) {
+    const a = await get('/ai/settings'); const P = a.providers;
+    p.innerHTML = `<div class="card pad" style="max-width:640px"><h2>Inteligencia artificial ${a.enabled ? '<span class="chip pos">Activa</span>' : '<span class="chip">Desactivada</span>'}</h2>
+      <p class="sub" style="margin:4px 0 14px">Función opcional. Agrega tu propia clave API (de Claude, ChatGPT, Gemini u otro proveedor) y FinPlanner podrá analizar tus transacciones, resumir tus finanzas, recomendarte mejoras, sugerir categorías y ayudarte a conciliar. Sin clave, nada se envía a ningún servicio.</p>
+      <form id="af"><label class="field"><span>Proveedor</span><select class="input" name="provider">${Object.entries(P).map(([k, v]) => `<option value="${k}" ${a.provider === k ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Clave API</span><input class="input" name="key" type="password" autocomplete="off" placeholder="${a.has_key ? '•••••••• (guardada; escribe para reemplazar)' : 'Pega tu clave'}"><div class="hint">Se guarda cifrada en tu servidor y solo se usa para llamar a tu proveedor.</div></label>
+      <label class="field"><span>Modelo <small class="muted">(opcional)</small></span><input class="input" name="model" value="${esc(a.model)}" id="am"></label>
+      <label class="field" id="uf"><span>URL base</span><input class="input" name="url" value="${esc(a.url)}" placeholder="https://openrouter.ai/api/v1"></label>
+      <label class="field" style="flex-direction:row;gap:10px;align-items:flex-start"><input type="checkbox" name="detail" value="1" ${a.detail ? 'checked' : ''}><span>Incluir beneficiarios y detalle de las últimas transacciones<div class="hint">Desactivado, la IA solo recibe totales por categoría, saldos y cifras agregadas (sin nombres de comercios). Se necesita para categorizar con IA.</div></span></label>
+      <div class="actions"><button class="btn primary" type="submit">Guardar</button><button class="btn" type="button" id="atest" ${a.enabled ? '' : 'disabled'}>Probar conexión</button>${a.has_key ? '<button class="btn danger" type="button" id="aclr">Quitar clave</button>' : ''}</div></form>
+      <p class="hint" style="margin-top:12px">Al usarla, tus datos financieros resumidos se envían al proveedor que elijas y se rigen por sus políticas. El uso se factura en tu cuenta de ese proveedor.</p></div>`;
+    const sel = p.querySelector('[name=provider]'), uf = p.querySelector('#uf'), am = p.querySelector('#am'); const tog = () => { const d = P[sel.value]; uf.style.display = sel.value === 'custom' || sel.value === 'openai' || sel.value === 'anthropic' ? '' : 'none'; am.placeholder = d.model || 'nombre del modelo'; p.querySelector('[name=url]').placeholder = d.url || 'https://…/v1'; }; sel.onchange = tog; tog();
+    p.querySelector('#af').onsubmit = async (e) => { e.preventDefault(); const f = formData(e.target); f.detail = e.target.detail.checked ? 1 : 0; try { await put('/ai/settings', f); toast('Guardado'); ai(p); } catch (err) { toast(err.message, 'error'); } };
+    p.querySelector('#atest').onclick = async (e) => { e.target.disabled = true; try { const r = await post('/ai/test'); toast('✓ ' + r.reply); } catch (err) { toast(err.message, 'error'); } e.target.disabled = false; };
+    p.querySelector('#aclr')?.addEventListener('click', async () => { await put('/ai/settings', { provider: sel.value, clear_key: 1 }); toast('Clave eliminada'); ai(p); });
   }
 
   function data(p) {

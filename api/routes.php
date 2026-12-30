@@ -369,4 +369,18 @@ $r->post('/data/reset', function () {
     if (!empty(body()['categories'])) { q('DELETE FROM categories WHERE user_id=?', [$u]); Finance::seedCategories($u); }
     return ['ok' => true];
 });
+
+
+// ---------- AI (optional; needs the user's own API key) ----------
+$r->get('/ai/settings', fn() => AI::publicSettings(uid()));
+$r->put('/ai/settings', function () { AI::save(uid(), body()); return AI::publicSettings(uid()); });
+$r->post('/ai/test', fn() => ['reply' => AI::complete(uid(), 'Responde en español, en una frase corta.', [['role' => 'user', 'content' => 'Di "Conexión exitosa con FinPlanner".']], 100)]);
+$r->post('/ai/chat', function () { $m = inp('messages', []); if (!is_array($m) || !$m) throw new ApiError('Mensaje vacío'); return ['reply' => AI::chat(uid(), $m)]; });
+$r->post('/ai/task/{kind}', fn($p) => ['reply' => AI::task(uid(), $p['kind'])]);
+$r->post('/ai/categorize', fn() => AI::categorize(uid()));
+$r->post('/ai/categorize/apply', function () {
+    $u = uid(); $n = 0; foreach ((array)inp('items', []) as $i) { $n += q('UPDATE transactions SET category_id=? WHERE id=? AND user_id=? AND category_id IS NULL', [(int)$i['category_id'], (int)$i['id'], $u])->rowCount(); } return ['applied' => $n];
+});
+$r->post('/ai/reconcile', fn() => AI::reconcile(uid(), (int)inp('account_id'), (int)inp('statement_balance')));
+
 return $r;
