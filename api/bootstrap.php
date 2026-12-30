@@ -45,6 +45,11 @@ function migrate(PDO $pdo): void {
     try { $pdo->query('SELECT id FROM goal_contrib LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE goal_contrib (id ' . ($mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT') . ', user_id INTEGER NOT NULL, goal_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, amount BIGINT NOT NULL, note VARCHAR(200), created_at VARCHAR(25) NOT NULL)'); }
     try { $pdo->query('SELECT id FROM health_log LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE health_log (id ' . ($mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT') . ', user_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, score INTEGER NOT NULL, control INTEGER NOT NULL, growth INTEGER NOT NULL, resilience INTEGER NOT NULL)'); }
     $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT'; $tx = $mysql ? 'LONGTEXT' : 'TEXT';
+    try { $pdo->query('SELECT role FROM household_members LIMIT 1'); } catch (Throwable $e) {
+        $pdo->exec('CREATE TABLE household_members (id ' . $pk . ', owner_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role VARCHAR(10) NOT NULL DEFAULT \'viewer\', created_at VARCHAR(25) NOT NULL)'); $pdo->exec('CREATE INDEX idx_hh_user ON household_members(user_id)');
+        $pdo->exec('CREATE TABLE household_invites (id ' . $pk . ', owner_id INTEGER NOT NULL, role VARCHAR(10) NOT NULL DEFAULT \'viewer\', label VARCHAR(120), token_hash VARCHAR(64) NOT NULL, token_enc ' . $tx . ' NOT NULL, expires_at VARCHAR(25) NOT NULL, used_by INTEGER, created_at VARCHAR(25) NOT NULL)'); $pdo->exec('CREATE INDEX idx_hhi_hash ON household_invites(token_hash)'); }
+    try { $pdo->query('SELECT by_user FROM change_log LIMIT 1'); } catch (Throwable $e) { $pdo->exec('ALTER TABLE change_log ADD COLUMN by_user INTEGER'); }
+    try { $pdo->query('SELECT token_hash FROM share_links LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE share_links (id ' . $pk . ', user_id INTEGER NOT NULL, label VARCHAR(120) NOT NULL, token_hash VARCHAR(64) NOT NULL, token_enc ' . $tx . ' NOT NULL, sections ' . $tx . ' NOT NULL, pin_hash VARCHAR(255), expires_at VARCHAR(25), revoked INTEGER NOT NULL DEFAULT 0, fails INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, last_seen VARCHAR(25), created_at VARCHAR(25) NOT NULL)'); $pdo->exec('CREATE INDEX idx_share_hash ON share_links(token_hash)'); }
     try { $pdo->query('SELECT akey FROM alert_state LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE alert_state (id ' . $pk . ', user_id INTEGER NOT NULL, akey VARCHAR(120) NOT NULL, until VARCHAR(10) NOT NULL)'); }
     try { $pdo->query('SELECT label FROM bank_connections LIMIT 1'); } catch (Throwable $e) { $pdo->exec('ALTER TABLE bank_connections ADD COLUMN label VARCHAR(190)'); $pdo->exec('ALTER TABLE bank_connections ADD COLUMN ignored ' . $tx); }
     try { $pdo->query('SELECT id FROM index_prices LIMIT 1'); } catch (Throwable $e) { $pdo->exec("CREATE TABLE index_prices (id $pk, symbol VARCHAR(20) NOT NULL, date VARCHAR(10) NOT NULL, close BIGINT NOT NULL)"); }
@@ -126,12 +131,29 @@ function startSession(): void {
     session_start();
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(16));
 }
-function uid(): int {
+/** Usuario que inició sesión (cuenta, 2FA, passkeys, contraseña). */
+function actorId(): int {
     startSession();
     if (empty($_SESSION['uid'])) throw new ApiError('No autenticado', 401);
     $ep = val('SELECT session_epoch FROM users WHERE id=?', [(int)$_SESSION['uid']]);
     if ($ep === null || (int)$ep !== (int)($_SESSION['epoch'] ?? 0)) { $_SESSION = []; session_destroy(); throw new ApiError('Sesión cerrada. Inicia sesión de nuevo.', 401); }
     return (int)$_SESSION['uid'];
+}
+/** Hogar del usuario: ['owner' => dueño de los datos, 'role' => admin|editor|viewer]. Quien no es miembro es administrador de lo suyo. */
+function household(?int $actor = null): array {
+    $actor ??= actorId(); static $cache = []; if (isset($cache[$actor])) return $cache[$actor];
+    $m = one('SELECT owner_id, role FROM household_members WHERE user_id=?', [$actor]);
+    return $cache[$actor] = $m ? ['owner' => (int)$m['owner_id'], 'role' => $m['role']] : ['owner' => $actor, 'role' => 'admin'];
+}
+/** Rutas que solo puede usar el administrador del hogar (conexiones, respaldos, accesos, IA, migración…). */
+const ADMIN_ONLY = '#^/(share|connections|backup|data/|migration|household|ai/(settings|test)|quotes/settings|import/batches|sync)#';
+/** Dueño de los datos con los que trabaja esta sesión; además aplica el rol (visor: solo lectura; editor: sin funciones de administración). */
+function uid(): int {
+    $h = household(); if ($h['role'] === 'admin') return $h['owner'];
+    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET'; $path = '/' . trim(preg_replace('#^.*?/api/index\.php|^.*?/api#', '', parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH)), '/');
+    if (preg_match(ADMIN_ONLY, $path)) throw new ApiError('Esta función es solo para el administrador del hogar', 403);
+    if ($h['role'] === 'viewer' && $method !== 'GET' && !preg_match('#^/ai/(chat|task)#', $path)) throw new ApiError('Tu acceso es de solo lectura: no puedes modificar datos', 403);
+    return $h['owner'];
 }
 /** Abre la sesión del usuario y registra el inicio de sesión; avisa si es un dispositivo que no se había usado antes. */
 function startLogin(int $id): bool {

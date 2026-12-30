@@ -109,7 +109,8 @@ CREATE TABLE IF NOT EXISTS change_log (
   action VARCHAR(10) NOT NULL,
   label VARCHAR(200),
   before_json {TEXT},
-  undone INTEGER NOT NULL DEFAULT 0
+  undone INTEGER NOT NULL DEFAULT 0,
+  by_user INTEGER
 );
 CREATE TABLE IF NOT EXISTS index_prices (
   id {PK},
@@ -306,3 +307,42 @@ CREATE TABLE IF NOT EXISTS alert_state (
   akey VARCHAR(120) NOT NULL,
   until VARCHAR(10) NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS share_links (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  label VARCHAR(120) NOT NULL,
+  token_hash VARCHAR(64) NOT NULL,
+  token_enc {TEXT} NOT NULL,
+  sections {TEXT} NOT NULL,
+  pin_hash VARCHAR(255),
+  expires_at VARCHAR(25),
+  revoked INTEGER NOT NULL DEFAULT 0,
+  fails INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER NOT NULL DEFAULT 0,
+  views INTEGER NOT NULL DEFAULT 0,
+  last_seen VARCHAR(25),
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE INDEX idx_share_hash ON share_links(token_hash);
+
+CREATE TABLE IF NOT EXISTS household_members (
+  id {PK},
+  owner_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  role VARCHAR(10) NOT NULL DEFAULT 'viewer',
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE INDEX idx_hh_user ON household_members(user_id);
+CREATE TABLE IF NOT EXISTS household_invites (
+  id {PK},
+  owner_id INTEGER NOT NULL,
+  role VARCHAR(10) NOT NULL DEFAULT 'viewer',
+  label VARCHAR(120),
+  token_hash VARCHAR(64) NOT NULL,
+  token_enc {TEXT} NOT NULL,
+  expires_at VARCHAR(25) NOT NULL,
+  used_by INTEGER,
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE INDEX idx_hhi_hash ON household_invites(token_hash);

@@ -1,5 +1,6 @@
 RewriteEngine On
 RewriteRule ^api/(.*)$ api/index.php [QSA,L]
+RewriteRule ^s/ share.html [L]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^ index.html [L]
@@ -11,3 +12,10 @@ Header set X-Content-Type-Options "nosniff"
 Header set X-Frame-Options "DENY"
 Header set Referrer-Policy "same-origin"
 </IfModule>
+<FilesMatch "^share\.html$">
+<IfModule mod_headers.c>
+Header set Referrer-Policy "no-referrer"
+Header set X-Robots-Tag "noindex, nofollow"
+Header set Cache-Control "no-store"
+</IfModule>
+</FilesMatch>

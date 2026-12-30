@@ -288,3 +288,7 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Facturas e ingresos → Calendario: cuadrícula mensual con facturas, ingresos, vencimientos de tarjetas y fechas de metas; gasto real por día (mapa de calor) y saldo proyectado diario con alerta en días por debajo del mínimo.
 - Resumen del mes, filtros por tipo, panel del día (programado + movimientos reales editables + nueva transacción con esa fecha) y descarga .ics de 12 meses para Google/Apple/Outlook.
 - API `GET /calendar?month=`; el pronóstico se extrajo a `forecastCompute()` y se reutiliza.
+
+## Hito 37 — Compartir con la familia (enlace de solo lectura + usuarios del hogar)
+- **Panel por enlace** (Informes → Compartir con la familia): URL `/s/<código>` sin cuenta, solo resúmenes (patrimonio y tendencia, cuentas por tipo, plan de gastos del mes, metas, ingresos/gastos, próximos pagos; saldos por cuenta opcional). Nunca transacciones ni comercios. PIN opcional (5 fallos → bloqueo 15 min), vencimiento, revocar/reactivar, visitas y última apertura, `noindex` y sin referer.
+- **Usuarios del hogar**: invitación de un solo uso con rol Editor (ver y editar, sin conexiones/respaldos/accesos) o Solo ver. Cada persona tiene su propio usuario, contraseña, 2FA y passkeys, y trabaja sobre los datos del administrador. Banner de rol, cambio de rol inmediato, quitar acceso, y el historial de cambios indica quién hizo cada cambio.

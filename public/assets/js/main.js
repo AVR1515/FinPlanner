@@ -18,12 +18,15 @@ const views = {};
 for (const [k] of NAV) views[k] = () => import(`./views/${k}.js`);
 
 async function boot() {
-  const me = await get('/auth/me'); state.csrf = me.csrf; state.user = me.user;
+  const me = await get('/auth/me'); state.csrf = me.csrf; state.user = me.user; state.household = me.household;
+  const jm = /^#\/join\/([\w-]+)/.exec(location.hash);
+  if (!me.user && jm) { try { const info = await get('/household/invite/' + jm[1]); if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); return renderAuth(true, { token: jm[1], ...info }); } catch (e) { return renderAuth(false, { error: e.message }); } }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   if (!me.user) return renderAuth(me.registration);
-  state.settings = me.user.settings || {};
+  state.settings = me.user.settings || {}; document.body.dataset.role = me.household?.role || 'admin';
   if (state.settings.theme) { localStorage.setItem('fp_theme', state.settings.theme); applyTheme(state.settings.theme); }
   await refreshState(); renderShell(); route();
+  if (me.household && me.household.role !== 'admin') { const b = document.createElement('div'); b.className = 'role-bar'; b.innerHTML = `${icon('eye', 'sm')} Hogar de ${esc(me.household.owner_name)} · ${me.household.role === 'viewer' ? 'acceso de solo lectura' : 'acceso de editor'}`; document.body.prepend(b); }
   if (sessionStorage.fp_nd) { sessionStorage.removeItem('fp_nd'); toast('Inicio de sesión desde un dispositivo nuevo. Revísalo en Ajustes → General → Sesiones.', 'error'); }
 }
 
@@ -35,23 +38,23 @@ function ask2fa() {
   $('#back2').onclick = (e) => { e.preventDefault(); location.reload(); };
   $('#f2').addEventListener('submit', async (e) => { e.preventDefault(); try { const r = await post('/auth/2fa', { code: new FormData(e.target).get('code') }); state.csrf = r.csrf; location.hash = '#/dashboard'; location.reload(); } catch (err) { const b = $('#autherr'); b.textContent = err.message; b.style.display = 'flex'; } });
 }
-function renderAuth(canRegister) {
-  let mode = canRegister ? 'register' : 'login';
+function renderAuth(canRegister, invite) {
+  let mode = canRegister ? 'register' : 'login'; const ROLE = { viewer: 'solo ver', editor: 'ver y editar' };
   const draw = () => {
     $('#root').innerHTML = `<div class="auth"><div class="auth-hero"><div class="brand" style="padding:0;color:#fff"><span class="brand-mark" style="background:#fff;color:#4338ca">${icon('trending-up')}</span>FinPlanner</div>
       <div><h2>Todo tu dinero, claro y bajo control.</h2><ul><li>${icon('check')} Cuentas, presupuesto y metas en un solo lugar</li><li>${icon('check')} Importa tu historial de Quicken (QIF, QFX, CSV)</li><li>${icon('check')} Conexión bancaria con SimpleFIN</li><li>${icon('check')} Funciona como app en tu móvil y escritorio</li></ul></div><span style="opacity:.7;font-size:12px">© FinPlanner</span></div>
-      <div class="auth-form"><form class="auth-card" id="authf"><h1>${mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h1><p class="sub">${mode === 'login' ? 'Bienvenido de nuevo.' : 'Crea tu cuenta personal. Solo se puede hacer una vez.'}</p>
+      <div class="auth-form"><form class="auth-card" id="authf"><h1>${mode === 'login' ? 'Iniciar sesión' : invite?.token ? 'Unirte al hogar' : 'Crear cuenta'}</h1>${invite?.error ? `<div class="alert danger" style="margin-bottom:10px">${esc(invite.error)}</div>` : ''}<p class="sub">${mode === 'login' ? 'Bienvenido de nuevo.' : invite?.token ? `${esc(invite.owner_name)} te invitó a ${ROLE[invite.role]} sus finanzas${invite.label ? ' (' + esc(invite.label) + ')' : ''}. Crea tu acceso personal.` : 'Crea tu cuenta personal. Solo se puede hacer una vez.'}</p>
       ${mode === 'register' ? '<label class="field"><span>Nombre</span><input class="input" name="name" autocomplete="name" required></label>' : ''}
       <label class="field"><span>Correo electrónico</span><input class="input" type="email" name="email" autocomplete="email" required></label>
       <label class="field"><span>Contraseña</span><input class="input" type="password" name="password" minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" required>${mode === 'register' ? '<div class="hint">Mínimo 8 caracteres.</div>' : ''}</label>
       <div id="autherr" class="alert danger" style="display:none"></div>
       <button class="btn primary" style="width:100%;padding:10px" type="submit">${mode === 'login' ? 'Entrar' : 'Crear cuenta'}</button>
       ${mode === 'login' && passkeysSupported() ? `<button class="btn" style="width:100%;padding:10px;margin-top:10px" type="button" id="pkl">${icon('shield-check', 'sm')} Entrar con passkey</button>` : ''}
-      ${canRegister ? `<p class="sub" style="margin-top:18px;text-align:center">${mode === 'login' ? '<a href="#" id="sw">Crear la cuenta</a>' : '<a href="#" id="sw">Ya tengo cuenta</a>'}</p>` : ''}</form></div></div>`;
+      ${canRegister && !invite?.token ? `<p class="sub" style="margin-top:18px;text-align:center">${mode === 'login' ? '<a href="#" id="sw">Crear la cuenta</a>' : '<a href="#" id="sw">Ya tengo cuenta</a>'}</p>` : ''}</form></div></div>`;
     $('#sw')?.addEventListener('click', (e) => { e.preventDefault(); mode = mode === 'login' ? 'register' : 'login'; draw(); });
     $('#pkl')?.addEventListener('click', async () => { try { const r = await loginWithPasskey(); state.csrf = r.csrf; if (r.new_device) sessionStorage.fp_nd = 1; location.hash = '#/dashboard'; location.reload(); } catch (err) { const b = $('#autherr'); b.textContent = err.name === 'NotAllowedError' ? 'Cancelado' : err.name === 'SecurityError' ? 'Las passkeys requieren abrir la app con un dominio, no una IP' : err.message; b.style.display = 'flex'; } });
     $('#authf').addEventListener('submit', async (e) => {
-      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); if (invite?.token && mode === 'register') f.invite = invite.token;
       try { const r = await post('/auth/' + mode, f); state.csrf = r.csrf; if (r.new_device) sessionStorage.fp_nd = 1; if (r.need_2fa) return ask2fa(); location.hash = '#/dashboard'; location.reload(); }
       catch (err) { const b = $('#autherr'); b.textContent = err.message; b.style.display = 'flex'; }
     });

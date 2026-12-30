@@ -1,5 +1,6 @@
 import { get, post, put, del, state, esc, icon, money, moneyCls, fmtDate, monthLabel, empty, today, modal, toast, confirmBox, formData } from '../core.js';
 import { renderAnnual } from './annual.js';
+import { renderHousehold } from './household.js';
 import { renderTaxTags } from './taxtags.js';
 import { renderMonthPdf } from './monthpdf.js';
 import { donutBlock, barChart, lineChart, PALETTE } from '../charts.js';
@@ -13,6 +14,7 @@ const PRESETS = [
   { slug: 'income-expense', title: 'Ingresos y gastos', desc: 'Compara ingresos y gastos', icon: 'arrow-left-right', color: '#0ea5e9', view: 'incexp', cfg: { flow: 'both', group: 'month', range: 'last12' } },
   { slug: 'networth', title: 'Patrimonio', desc: 'Tu patrimonio neto en el tiempo', icon: 'landmark', color: '#a855f7', view: 'networth', cfg: { range: 'last12' } },
   { slug: 'month-pdf', title: 'Reporte mensual (PDF)', desc: 'Una página para guardar o imprimir', icon: 'file-text', color: '#ec4899', view: 'monthpdf', cfg: {} },
+  { slug: 'share', title: 'Compartir con la familia', desc: 'Enlace de solo lectura y accesos', icon: 'link', color: '#0ea5e9', view: 'share', cfg: {} },
   { slug: 'annual', title: 'Resumen anual', desc: 'Tu año completo y vs. el anterior', icon: 'calendar', color: '#f59e0b', view: 'annual', cfg: {} },
   { slug: 'tax-tags', title: 'Impuestos por etiquetas', desc: 'Deducciones marcadas y exportación', icon: 'tag', color: '#14b8a6', view: 'taxtags', cfg: {} },
   { slug: 'taxes', title: 'Impuestos', desc: 'Ingresos gravables y deducciones', icon: 'calculator', color: '#0d9488', view: 'taxes', cfg: { range: 'last_year' } },
@@ -46,6 +48,7 @@ export async function render(el, { sub }) {
   const [a, b] = [sub[0], sub[1]];
   if (!a) return home(el);
   if (a === 'month-pdf') return renderMonthPdf(el, b || '');
+  if (a === 'share') return renderHousehold(el);
   if (a === 'annual') return renderAnnual(el, b ? +b : new Date().getFullYear());
   if (a === 'tax-tags') return renderTaxTags(el, b ? +b : 0);
   if (a === 'new') return report(el, { title: 'Informe nuevo', view: 'breakdown', cfg: {}, custom: true, isNew: true });
@@ -58,7 +61,7 @@ async function home(el) {
   const saved = await get('/saved-reports');
   const card = (p) => `<a class="card pad" href="#/reports/${p.slug}" style="display:block;text-decoration:none;color:inherit"><span style="width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:${p.color}22;color:${p.color};margin-bottom:14px">${icon(p.icon)}</span><b>${p.title}</b><div class="sub" style="margin-top:2px">${p.desc}</div></a>`;
   el.innerHTML = `<div class="page-head"><div><h1>Informes</h1><p>Informes listos para usar, siempre actualizados con tus datos. Crea los tuyos con todos los filtros que necesites.</p></div><div class="actions"><a class="btn primary" href="#/reports/new">${icon('plus', 'sm')} Crear informe</a></div></div>
-    <div class="grid" style="grid-template-columns:1fr 300px;align-items:start"><div><h2 style="margin-bottom:12px">Informes estándar</h2><div class="grid g4 keep2" style="margin-bottom:18px">${PRESETS.map(card).join('')}</div>
+    <div class="grid" style="grid-template-columns:1fr 300px;align-items:start"><div><h2 style="margin-bottom:12px">Informes estándar</h2><div class="grid g4 keep2" style="margin-bottom:18px">${PRESETS.filter((p) => p.slug !== 'share' || !state.household || state.household.role === 'admin').map(card).join('')}</div>
     <a class="card pad" href="#/reports/monthly" style="display:flex;gap:14px;align-items:center;text-decoration:none;color:inherit"><span style="width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:${SNAP.color}22;color:${SNAP.color}">${icon(SNAP.icon)}</span><div class="grow"><b>${SNAP.title}</b><div class="sub">${SNAP.desc}</div></div><span class="chip">Instantánea</span></a></div>
     <div class="card"><div class="card-head"><h2>Mis informes</h2></div><div class="card-body" style="padding-top:0">${saved.length ? saved.map((s) => `<div class="list-item"><a class="grow" href="#/reports/saved/${s.id}"><b>${esc(s.name)}</b><div class="cell-sub">${esc(((JSON.parse(s.config || '{}').cfg) || {}).range === 'custom' ? 'Rango personalizado' : (RANGES.find((r) => r[0] === (JSON.parse(s.config || '{}').cfg || {}).range) || ['', 'Personalizado'])[1])}</div></a><button class="btn ghost icon-only sm" data-del="${s.id}" title="Eliminar">${icon('trash-2', 'sm')}</button></div>`).join('') : '<p class="muted" style="padding:6px 0">Aún no has guardado informes propios. Usa “Crear informe” o guarda cualquier informe estándar con tus filtros.</p>'}</div></div></div>`;
   el.querySelectorAll('[data-del]').forEach((x) => (x.onclick = async () => { if (await confirmBox('¿Eliminar este informe guardado?')) { await del('/saved-reports/' + x.dataset.del); home(el); } }));

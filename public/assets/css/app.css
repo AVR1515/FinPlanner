@@ -170,7 +170,7 @@ table.t tr.group td { background: var(--surface-2); font-weight: 600; font-size:
 .ap-sub > .ap-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 16px 6px 26px; font-weight: 550; color: var(--text-2); cursor: pointer; }
 .ap-acct { display: flex; justify-content: space-between; gap: 8px; padding: 6px 16px 6px 44px; cursor: pointer; color: var(--text-2); border-radius: 0; } .ap-acct:hover { background: var(--surface-2); }
 .ap-acct span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dash-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; } .dash-grid .w2 { grid-column: span 2; }
+.d.sh-grid { align-items: start; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; } .dash-grid .w2 { grid-column: span 2; }
 .dash-grid .card { display: flex; flex-direction: column; min-height: 0; } .dash-grid .card-body { flex: 1; }
 .gauge-wrap { text-align: center; } .gauge-sub { display: flex; justify-content: space-around; margin-top: 8px; }
 .gauge-sub div { display: flex; flex-direction: column; align-items: center; font-size: 12px; color: var(--text-2); } .gauge-sub b { font-size: 16px; color: var(--text); }
@@ -336,3 +336,14 @@ a.tile:hover { border-color: var(--accent); }
 @media (max-width: 900px) { .cal2-day { min-height: 62px; padding: 4px; } .cal2-ev, .cal2-f span.muted { display: none; } .cal2-dots { display: flex; } .cal2-f { font-size: 9.5px; } }
 
 .cal2-c b { flex: none; white-space: nowrap; }
+
+/* ===== Vista compartida (solo lectura) ===== */
+.share-body { background: var(--bg); } .sh-wrap { max-width: 980px; margin: 0 auto; padding: 18px 16px 40px; } .sh-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 2px 18px; } .sh-head .brand { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+.sh-grid { align-items: start; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } .sh-grid > .sh-hero { grid-column: 1 / -1; } .sh-big { font-size: 40px; font-weight: 700; letter-spacing: -.03em; margin: 4px 0 6px; } .sh-foot { text-align: center; color: var(--text-3); font-size: 12.5px; margin-top: 22px; display: flex; gap: 6px; justify-content: center; align-items: center; }
+.sh-msg { max-width: 380px; margin: 12vh auto 0; text-align: center; } .sh-msg .icon { width: 34px; height: 34px; color: var(--accent); margin-bottom: 8px; }
+@media (max-width: 760px) { .sh-grid { grid-template-columns: minmax(0, 1fr); } .sh-big { font-size: 32px; } }
+
+/* ===== Roles del hogar ===== */
+.role-bar { background: var(--accent-soft, #eef2ff); color: var(--accent); text-align: center; font-size: 12.5px; padding: 5px 10px; display: flex; gap: 6px; justify-content: center; align-items: center; font-weight: 600; }
+body[data-role="viewer"] #quick, body[data-role="viewer"] .topbar .btn.primary, body[data-role="viewer"] #refresh, body[data-role="viewer"] .page-head .btn.primary, body[data-role="viewer"] .fab { display: none !important; }
+body[data-role="editor"] #refresh { display: none !important; }

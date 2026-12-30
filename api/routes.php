@@ -5,18 +5,24 @@ $r = new Router();
 $r->get('/auth/me', function () {
     startSession();
     $u = !empty($_SESSION['uid']) ? one('SELECT id,email,name,settings,totp_enabled FROM users WHERE id=?', [$_SESSION['uid']]) : null;
-    if ($u) $u['settings'] = json_decode($u['settings'] ?: '{}', true) ?: new stdClass();
-    return ['user' => $u, 'csrf' => $_SESSION['csrf'], 'registration' => (int)val('SELECT COUNT(*) FROM users') === 0];
+    $hh = null;
+    if ($u) { $own = json_decode($u['settings'] ?: '{}', true) ?: []; $h = household((int)$u['id']);
+        if ($h['owner'] !== (int)$u['id']) { $base = json_decode((string)val('SELECT settings FROM users WHERE id=?', [$h['owner']]) ?: '{}', true) ?: []; unset($base['credit_score'], $base['credit_score_date']); $own = array_merge($base, $own); }
+        $u['settings'] = $own ?: new stdClass(); $hh = ['role' => $h['role'], 'owner_name' => (string)val('SELECT name FROM users WHERE id=?', [$h['owner']]), 'is_owner' => $h['owner'] === (int)$u['id']]; }
+    return ['user' => $u, 'household' => $hh, 'csrf' => $_SESSION['csrf'], 'registration' => (int)val('SELECT COUNT(*) FROM users') === 0];
 });
 $r->post('/auth/register', function () {
     startSession();
-    if ((int)val('SELECT COUNT(*) FROM users') > 0) throw new ApiError('Esta instalación es personal: el registro está cerrado', 403);
+    $inv = null; $itok = (string)inp('invite');
+    if ($itok !== '') { $inv = preg_match('/^[A-Za-z0-9_-]{40,50}$/', $itok) ? one('SELECT * FROM household_invites WHERE token_hash=?', [hash('sha256', $itok)]) : null; if (!$inv || $inv['used_by'] || $inv['expires_at'] < gmdate('Y-m-d\TH:i:s')) throw new ApiError('Esta invitación no es válida o ya venció. Pide una nueva.', 410); }
+    elseif ((int)val('SELECT COUNT(*) FROM users') > 0) throw new ApiError('Esta instalación es personal: el registro está cerrado', 403);
     $email = strtolower(trim((string)inp('email'))); $name = trim((string)inp('name')); $pw = (string)inp('password');
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new ApiError('Correo inválido');
     if (strlen($pw) < 8) throw new ApiError('La contraseña debe tener al menos 8 caracteres');
     if (one('SELECT id FROM users WHERE email=?', [$email])) throw new ApiError('Ese correo ya está registrado');
     $id = insert('users', ['email' => $email, 'name' => $name ?: explode('@', $email)[0], 'password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'settings' => '{}', 'created_at' => now()]);
-    Finance::seedCategories($id);
+    if ($inv) { insert('household_members', ['owner_id' => (int)$inv['owner_id'], 'user_id' => $id, 'role' => $inv['role'], 'created_at' => now()]); q('UPDATE household_invites SET used_by=? WHERE id=?', [$id, $inv['id']]); }
+    else Finance::seedCategories($id);
     session_regenerate_id(true); startLogin($id);
     return ['ok' => true, 'csrf' => $_SESSION['csrf']];
 });
@@ -52,34 +58,34 @@ $r->post('/auth/2fa', function () {
     return ['ok' => true, 'csrf' => $_SESSION['csrf']];
 });
 $r->post('/auth/2fa/setup', function () {
-    $u = one('SELECT * FROM users WHERE id=?', [uid()]); if ((int)$u['totp_enabled']) throw new ApiError('La verificación en dos pasos ya está activa');
+    $u = one('SELECT * FROM users WHERE id=?', [actorId()]); if ((int)$u['totp_enabled']) throw new ApiError('La verificación en dos pasos ya está activa');
     $s = Totp::newSecret(); q('UPDATE users SET totp_secret=?, totp_last=0 WHERE id=?', [encryptSecret($s), $u['id']]);
     return ['secret' => $s, 'uri' => Totp::uri($s, $u['email'])];
 });
 $r->post('/auth/2fa/enable', function () {
-    $u = one('SELECT * FROM users WHERE id=?', [uid()]); if (!$u['totp_secret']) throw new ApiError('Inicia la configuración primero');
+    $u = one('SELECT * FROM users WHERE id=?', [actorId()]); if (!$u['totp_secret']) throw new ApiError('Inicia la configuración primero');
     $c = Totp::verify(decryptSecret($u['totp_secret']), (string)inp('code')); if ($c === null) throw new ApiError('Código incorrecto');
     $codes = []; for ($i = 0; $i < 8; $i++) $codes[] = strtolower(bin2hex(random_bytes(2)) . '-' . bin2hex(random_bytes(2)));
     q('UPDATE users SET totp_enabled=1, totp_last=?, recovery_codes=? WHERE id=?', [$c, json_encode(array_map(fn($x) => hash('sha256', str_replace('-', '', $x)), $codes)), $u['id']]);
     return ['ok' => true, 'recovery_codes' => $codes];
 });
 $r->post('/auth/2fa/disable', function () {
-    $u = one('SELECT * FROM users WHERE id=?', [uid()]);
+    $u = one('SELECT * FROM users WHERE id=?', [actorId()]);
     if (!password_verify((string)inp('password'), $u['password_hash'])) throw new ApiError('Contraseña incorrecta');
     if ((int)$u['totp_enabled'] && !checkSecondFactor($u, (string)inp('code'))) throw new ApiError('Código incorrecto');
     q('UPDATE users SET totp_enabled=0, totp_secret=NULL, recovery_codes=NULL, totp_last=0 WHERE id=?', [$u['id']]); return ['ok' => true];
 });
-$r->get('/auth/sessions', fn() => all('SELECT id, at, ip, ua, new_device FROM login_log WHERE user_id=? ORDER BY id DESC LIMIT 15', [uid()]));
-$r->post('/auth/logout-all', function () { $u = uid(); q('UPDATE users SET session_epoch=session_epoch+1 WHERE id=?', [$u]); $_SESSION = []; session_destroy(); return ['ok' => true]; });
+$r->get('/auth/sessions', fn() => all('SELECT id, at, ip, ua, new_device FROM login_log WHERE user_id=? ORDER BY id DESC LIMIT 15', [actorId()]));
+$r->post('/auth/logout-all', function () { $u = actorId(); q('UPDATE users SET session_epoch=session_epoch+1 WHERE id=?', [$u]); $_SESSION = []; session_destroy(); return ['ok' => true]; });
 $r->post('/auth/logout', function () { startSession(); session_destroy(); return ['ok' => true]; });
 $r->post('/auth/password', function () {
-    $u = one('SELECT * FROM users WHERE id=?', [uid()]);
+    $u = one('SELECT * FROM users WHERE id=?', [actorId()]);
     if (!password_verify((string)inp('current'), $u['password_hash'])) throw new ApiError('Contraseña actual incorrecta');
     if (strlen((string)inp('new')) < 8) throw new ApiError('La nueva contraseña debe tener al menos 8 caracteres');
     q('UPDATE users SET password_hash=? WHERE id=?', [password_hash((string)inp('new'), PASSWORD_DEFAULT), $u['id']]); return ['ok' => true];
 });
 $r->put('/settings', function () {
-    $u = uid(); $cur = json_decode(val('SELECT settings FROM users WHERE id=?', [$u]) ?: '{}', true) ?: [];
+    $u = actorId(); $cur = json_decode(val('SELECT settings FROM users WHERE id=?', [$u]) ?: '{}', true) ?: [];
     $new = array_merge($cur, array_intersect_key(body(), array_flip(['currency', 'date_format', 'week_start', 'theme', 'name_display', 'dashboard', 'credit_score', 'credit_score_date', 'show_accounts_panel'])));
     q('UPDATE users SET settings=? WHERE id=?', [json_encode($new), $u]);
     if (isset(body()['name'])) q('UPDATE users SET name=? WHERE id=?', [trim(body()['name']), $u]);
@@ -276,7 +282,7 @@ $r->get('/report-month', function () {
     $h = Reports::health($u); $subs = (int)val("SELECT COUNT(*) FROM transactions WHERE user_id=? AND date>=? AND date<=?", [$u, $from, $to]);
     return ['month' => $m, 'user' => one('SELECT name FROM users WHERE id=?', [$u])['name'] ?? '', 'income' => $inc, 'expense' => $exp, 'prev' => ['income' => $pinc, 'expense' => $pexp], 'plan' => ['planned' => $planned, 'spent' => $plSpent], 'categories' => array_slice($cats, 0, 10), 'networth' => ['start' => $net($nwS), 'end' => $net($nwE), 'assets' => $nwE['assets'] ?? null, 'liabilities' => $nwE['liabilities'] ?? null], 'cards' => $cards, 'payees' => $payees, 'goals' => $goals, 'health' => $h['score'] ?? null, 'tx_count' => $subs];
 });
-$r->get('/changes', function () { $u = uid(); return array_map(fn($x) => ['id' => (int)$x['id'], 'at' => $x['at'], 'action' => $x['action'], 'label' => $x['label'], 'undone' => (int)$x['undone'], 'entity_id' => (int)$x['entity_id']], all('SELECT id, at, action, label, undone, entity_id FROM change_log WHERE user_id=? AND at>=? ORDER BY id DESC LIMIT 100', [$u, date('Y-m-d', strtotime('-30 days'))])); });
+$r->get('/changes', function () { $u = uid(); return array_map(fn($x) => ['id' => (int)$x['id'], 'at' => $x['at'], 'action' => $x['action'], 'label' => $x['label'], 'undone' => (int)$x['undone'], 'entity_id' => (int)$x['entity_id'], 'by' => $x['by_user'] && (int)$x['by_user'] !== $u ? (string)val('SELECT name FROM users WHERE id=?', [$x['by_user']]) : null], all('SELECT id, at, action, label, undone, entity_id, by_user FROM change_log WHERE user_id=? AND at>=? ORDER BY id DESC LIMIT 100', [$u, date('Y-m-d', strtotime('-30 days'))])); });
 $r->post('/changes/{id}/undo', function ($p) {
     $u = uid(); $c = one('SELECT * FROM change_log WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$c) throw new ApiError('No encontrado', 404); if ($c['undone']) throw new ApiError('Ya se deshizo');
     $b = json_decode((string)$c['before_json'], true) ?: []; $id = (int)$c['entity_id'];
@@ -298,15 +304,15 @@ $r->post('/backup/encrypted', function () {
 });
 $r->post('/backup/decrypt', function () { uid(); return json_decode(Backup::decrypt((string)inp('content'), (string)inp('password')), true) ?: []; });
 $r->get('/backup/status', function () { $u = uid(); return ['configured' => Backup::password() !== '', 'dir' => basename(Backup::dir()), 'files' => array_slice(Backup::files($u), 0, 10)]; });
-$r->get('/auth/passkeys', fn() => array_map(fn($x) => ['id' => (int)$x['id'], 'name' => $x['name'], 'created_at' => $x['created_at'], 'last_used' => $x['last_used']], all('SELECT id, name, created_at, last_used FROM passkeys WHERE user_id=? ORDER BY id', [uid()])));
-$r->delete('/auth/passkeys/{id}', function ($p) { q('DELETE FROM passkeys WHERE id=? AND user_id=?', [$p['id'], uid()]); return ['ok' => true]; });
+$r->get('/auth/passkeys', fn() => array_map(fn($x) => ['id' => (int)$x['id'], 'name' => $x['name'], 'created_at' => $x['created_at'], 'last_used' => $x['last_used']], all('SELECT id, name, created_at, last_used FROM passkeys WHERE user_id=? ORDER BY id', [actorId()])));
+$r->delete('/auth/passkeys/{id}', function ($p) { q('DELETE FROM passkeys WHERE id=? AND user_id=?', [$p['id'], actorId()]); return ['ok' => true]; });
 $r->post('/auth/passkey/register/options', function () {
-    $u = uid(); $usr = one('SELECT email, name FROM users WHERE id=?', [$u]); $ch = WebAuthn::b64u(random_bytes(32)); $_SESSION['pk_reg'] = ['c' => $ch, 'exp' => time() + 300];
+    $u = actorId(); $usr = one('SELECT email, name FROM users WHERE id=?', [$u]); $ch = WebAuthn::b64u(random_bytes(32)); $_SESSION['pk_reg'] = ['c' => $ch, 'exp' => time() + 300];
     return ['challenge' => $ch, 'rp' => ['name' => 'FinPlanner', 'id' => WebAuthn::rpId()], 'user' => ['id' => WebAuthn::b64u('u' . $u), 'name' => $usr['email'], 'displayName' => $usr['name']], 'pubKeyCredParams' => [['type' => 'public-key', 'alg' => -7], ['type' => 'public-key', 'alg' => -257]],
         'authenticatorSelection' => ['residentKey' => 'required', 'requireResidentKey' => true, 'userVerification' => 'preferred'], 'attestation' => 'none', 'timeout' => 60000, 'excludeCredentials' => array_map(fn($x) => ['type' => 'public-key', 'id' => $x['cred_id']], all('SELECT cred_id FROM passkeys WHERE user_id=?', [$u]))];
 });
 $r->post('/auth/passkey/register/verify', function () {
-    $u = uid(); $s = $_SESSION['pk_reg'] ?? null; unset($_SESSION['pk_reg']); if (!$s || $s['exp'] < time()) throw new ApiError('El registro expiró; inténtalo de nuevo');
+    $u = actorId(); $s = $_SESSION['pk_reg'] ?? null; unset($_SESSION['pk_reg']); if (!$s || $s['exp'] < time()) throw new ApiError('El registro expiró; inténtalo de nuevo');
     [$cid, $pem, $cnt] = WebAuthn::verifyRegistration(WebAuthn::unb64u((string)inp('clientDataJSON')), WebAuthn::unb64u((string)inp('attestationObject')), $s['c']);
     if (one('SELECT id FROM passkeys WHERE cred_id=?', [$cid])) throw new ApiError('Esta passkey ya está registrada');
     $id = insert('passkeys', ['user_id' => $u, 'cred_id' => $cid, 'pubkey' => $pem, 'sign_count' => $cnt, 'name' => mb_substr(trim((string)inp('name')) ?: 'Passkey', 0, 60), 'created_at' => now()]); return ['id' => $id];
@@ -358,7 +364,7 @@ $r->get('/files/{id}', function ($p) {
 });
 $r->delete('/files/{id}', function ($p) { q('DELETE FROM tx_files WHERE id=? AND user_id=?', [$p['id'], uid()]); return ['ok' => true]; });
 function logChange(int $u, string $action, int $id, string $label, array $before): void {
-    insert('change_log', ['user_id' => $u, 'at' => now(), 'entity' => 'transaction', 'entity_id' => $id, 'action' => $action, 'label' => mb_substr($label, 0, 190), 'before_json' => json_encode($before, JSON_UNESCAPED_UNICODE)]);
+    insert('change_log', ['user_id' => $u, 'at' => now(), 'entity' => 'transaction', 'entity_id' => $id, 'action' => $action, 'label' => mb_substr($label, 0, 190), 'before_json' => json_encode($before, JSON_UNESCAPED_UNICODE), 'by_user' => actorId()]);
     q('DELETE FROM change_log WHERE user_id=? AND id<=COALESCE((SELECT MIN(id) FROM (SELECT id FROM change_log WHERE user_id=? ORDER BY id DESC LIMIT 1 OFFSET 800) x), 0)', [$u, $u]);
 }
 function txLabel(array $t): string { return '«' . ($t['payee'] ?: 'Sin comercio') . '» ' . number_format($t['amount'] / 100, 2) . ' · ' . $t['date']; }
@@ -743,6 +749,94 @@ $r->post('/reconcile/{id}', function ($p) {
 });
 
 // ---------- Health score, spending analysis, alerts, review ----------
+// ---------- Hogar: miembros con acceso propio (administrador / editor / visor) ----------
+const HH_ROLES = ['editor', 'viewer'];
+$r->get('/household', function () {
+    $u = uid(); $actor = actorId(); $h = household($actor);
+    $members = array_map(fn($m) => ['id' => (int)$m['id'], 'user_id' => (int)$m['user_id'], 'name' => $m['name'], 'email' => $m['email'], 'role' => $m['role'], 'created_at' => $m['created_at']], all('SELECT m.id, m.user_id, m.role, m.created_at, u.name, u.email FROM household_members m JOIN users u ON u.id=m.user_id WHERE m.owner_id=? ORDER BY m.id', [$u]));
+    $inv = array_map(fn($i) => ['id' => (int)$i['id'], 'role' => $i['role'], 'label' => $i['label'], 'expires_at' => $i['expires_at'], 'token' => decryptSecret($i['token_enc']), 'expired' => $i['expires_at'] < gmdate('Y-m-d\TH:i:s')], all('SELECT * FROM household_invites WHERE owner_id=? AND used_by IS NULL ORDER BY id DESC', [$u]));
+    $o = one('SELECT name, email FROM users WHERE id=?', [$u]); return ['owner' => ['name' => $o['name'], 'email' => $o['email']], 'members' => $members, 'invites' => $inv, 'role' => $h['role']];
+});
+$r->post('/household/invites', function () {
+    $u = uid(); $role = (string)inp('role'); if (!in_array($role, HH_ROLES, true)) throw new ApiError('Rol inválido');
+    if ((int)val('SELECT COUNT(*) FROM household_members WHERE owner_id=?', [$u]) + (int)val('SELECT COUNT(*) FROM household_invites WHERE owner_id=? AND used_by IS NULL AND expires_at>=?', [$u, gmdate('Y-m-d\TH:i:s')]) >= 8) throw new ApiError('Llegaste al máximo de personas e invitaciones pendientes');
+    $tok = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='); $days = max(1, min(30, (int)(inp('expires_days') ?: 7)));
+    $id = insert('household_invites', ['owner_id' => $u, 'role' => $role, 'label' => mb_substr(trim((string)inp('label')), 0, 120) ?: null, 'token_hash' => hash('sha256', $tok), 'token_enc' => encryptSecret($tok), 'expires_at' => gmdate('Y-m-d\TH:i:s', time() + $days * 86400), 'created_at' => now()]);
+    return ['id' => $id, 'token' => $tok, 'role' => $role, 'expires_at' => gmdate('Y-m-d\TH:i:s', time() + $days * 86400)];
+});
+$r->delete('/household/invites/{id}', function ($p) { q('DELETE FROM household_invites WHERE id=? AND owner_id=?', [(int)$p['id'], uid()]); return ['ok' => true]; });
+$r->put('/household/members/{id}', function ($p) { $u = uid(); $role = (string)inp('role'); if (!in_array($role, HH_ROLES, true)) throw new ApiError('Rol inválido'); $m = one('SELECT * FROM household_members WHERE id=? AND owner_id=?', [(int)$p['id'], $u]); if (!$m) throw new ApiError('Miembro no encontrado', 404); q('UPDATE household_members SET role=? WHERE id=?', [$role, $m['id']]); return ['ok' => true]; });
+/** Quita el acceso de un miembro: se cierran sus sesiones y se elimina su usuario (los datos del hogar no se tocan). */
+$r->delete('/household/members/{id}', function ($p) { $u = uid(); $m = one('SELECT * FROM household_members WHERE id=? AND owner_id=?', [(int)$p['id'], $u]); if (!$m) throw new ApiError('Miembro no encontrado', 404);
+    q('DELETE FROM household_members WHERE id=?', [$m['id']]); q('DELETE FROM passkeys WHERE user_id=?', [$m['user_id']]); q('DELETE FROM users WHERE id=?', [$m['user_id']]); return ['ok' => true]; });
+$r->post('/household/leave', function () { $a = actorId(); $h = household($a); if ($h['owner'] === $a) throw new ApiError('Eres el administrador: no puedes salir de tu propio hogar'); q('DELETE FROM household_members WHERE user_id=?', [$a]); q('DELETE FROM passkeys WHERE user_id=?', [$a]); q('DELETE FROM users WHERE id=?', [$a]); $_SESSION = []; session_destroy(); return ['ok' => true]; });
+/** Público: datos básicos de una invitación (para la pantalla de unirse). */
+$r->get('/household/invite/{token}', function ($p) {
+    $tok = (string)$p['token']; $i = preg_match('/^[A-Za-z0-9_-]{40,50}$/', $tok) ? one('SELECT * FROM household_invites WHERE token_hash=?', [hash('sha256', $tok)]) : null;
+    if (!$i || $i['used_by'] || $i['expires_at'] < gmdate('Y-m-d\TH:i:s')) throw new ApiError('Esta invitación no es válida o ya venció.', 410);
+    return ['role' => $i['role'], 'label' => $i['label'], 'owner_name' => (string)val('SELECT name FROM users WHERE id=?', [$i['owner_id']])];
+});
+// ---------- Enlace compartido de solo lectura (resúmenes del hogar) ----------
+const SHARE_SECTIONS = ['networth', 'groups', 'accounts', 'budget', 'goals', 'cashflow', 'bills'];
+function shareClean($s): array { $out = []; foreach (SHARE_SECTIONS as $k) $out[$k] = !empty($s[$k]) ? 1 : 0; return $out; }
+function shareRow(array $l, bool $withToken = true): array {
+    $o = ['id' => (int)$l['id'], 'label' => $l['label'], 'sections' => shareClean(json_decode((string)$l['sections'], true) ?: []), 'has_pin' => !empty($l['pin_hash']), 'expires_at' => $l['expires_at'], 'revoked' => (int)$l['revoked'], 'views' => (int)$l['views'], 'last_seen' => $l['last_seen'], 'created_at' => $l['created_at'], 'expired' => $l['expires_at'] && $l['expires_at'] < gmdate('Y-m-d\TH:i:s')];
+    if ($withToken) $o['token'] = decryptSecret($l['token_enc']); return $o;
+}
+function shareExpiry($days): ?string { $d = (int)$days; return $d > 0 ? gmdate('Y-m-d\TH:i:s', time() + $d * 86400) : null; }
+$r->get('/share', fn() => array_map('shareRow', all('SELECT * FROM share_links WHERE user_id=? ORDER BY id DESC', [uid()])));
+$r->post('/share', function () {
+    $u = uid(); $label = trim((string)inp('label')) ?: 'Finanzas de la familia'; $sec = shareClean((array)inp('sections', [])); if (!array_sum($sec)) throw new ApiError('Elige al menos una sección para compartir');
+    $pin = trim((string)inp('pin')); if ($pin !== '' && !preg_match('/^\d{4,8}$/', $pin)) throw new ApiError('El PIN debe tener de 4 a 8 dígitos');
+    if ((int)val('SELECT COUNT(*) FROM share_links WHERE user_id=? AND revoked=0', [$u]) >= 10) throw new ApiError('Tienes demasiados enlaces activos. Revoca alguno primero.');
+    $tok = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    $id = insert('share_links', ['user_id' => $u, 'label' => mb_substr($label, 0, 120), 'token_hash' => hash('sha256', $tok), 'token_enc' => encryptSecret($tok), 'sections' => json_encode($sec), 'pin_hash' => $pin !== '' ? password_hash($pin, PASSWORD_DEFAULT) : null, 'expires_at' => shareExpiry(inp('expires_days')), 'created_at' => now()]);
+    return shareRow(one('SELECT * FROM share_links WHERE id=?', [$id]));
+});
+$r->put('/share/{id}', function ($p) {
+    $u = uid(); $l = one('SELECT * FROM share_links WHERE id=? AND user_id=?', [(int)$p['id'], $u]); if (!$l) throw new ApiError('Enlace no encontrado', 404); $b = body(); $d = [];
+    if (isset($b['label'])) $d['label'] = mb_substr(trim((string)$b['label']) ?: $l['label'], 0, 120);
+    if (isset($b['sections'])) { $sec = shareClean((array)$b['sections']); if (!array_sum($sec)) throw new ApiError('Elige al menos una sección'); $d['sections'] = json_encode($sec); }
+    if (array_key_exists('pin', $b)) { $pin = trim((string)$b['pin']); if ($pin === '') { $d['pin_hash'] = null; } elseif (!preg_match('/^\d{4,8}$/', $pin)) throw new ApiError('El PIN debe tener de 4 a 8 dígitos'); else { $d['pin_hash'] = password_hash($pin, PASSWORD_DEFAULT); $d['fails'] = 0; $d['locked_until'] = 0; } }
+    if (array_key_exists('expires_days', $b)) $d['expires_at'] = shareExpiry($b['expires_days']);
+    if (isset($b['revoked'])) $d['revoked'] = $b['revoked'] ? 1 : 0;
+    if ($d) q('UPDATE share_links SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($d))) . ' WHERE id=?', [...array_values($d), $l['id']]);
+    return shareRow(one('SELECT * FROM share_links WHERE id=?', [$l['id']]));
+});
+$r->delete('/share/{id}', function ($p) { q('DELETE FROM share_links WHERE id=? AND user_id=?', [(int)$p['id'], uid()]); return ['ok' => true]; });
+
+/** Lo que ve quien abre el enlace: solo las secciones activadas, sin transacciones ni comercios. */
+function sharePayload(int $u, array $sec, string $label): array {
+    $out = ['label' => $label, 'owner' => explode(' ', trim((string)val('SELECT name FROM users WHERE id=?', [$u])))[0], 'updated' => gmdate('Y-m-d\TH:i:s\Z'), 'today' => date('Y-m-d'), 'sections' => []];
+    $S = &$out['sections']; $bal = array_values(array_filter(Finance::balances($u), fn($a) => !$a['closed'] && empty($a['hidden'])));
+    if (!empty($sec['networth'])) { $nw = Finance::networth($u); $h = []; foreach (Finance::networthSeries($u) as $p) $h[substr($p['date'], 0, 7)] = ['date' => $p['date'], 'net' => (int)$p['assets'] - (int)$p['liabilities']]; ksort($h); $S['networth'] = ['net' => $nw['net'], 'assets' => $nw['assets'], 'liabilities' => $nw['liabilities'], 'history' => array_slice(array_values($h), -13)]; }
+    if (!empty($sec['groups'])) { $map = ['checking' => 'Efectivo y cuentas corrientes', 'cash' => 'Efectivo y cuentas corrientes', 'savings' => 'Ahorros', 'investment' => 'Inversiones y retiro', 'retirement' => 'Inversiones y retiro', 'credit' => 'Tarjetas de crédito', 'loan' => 'Préstamos e hipoteca', 'mortgage' => 'Préstamos e hipoteca', 'liability' => 'Otras deudas']; $g = [];
+        foreach ($bal as $a) { $n = $map[$a['type']] ?? 'Propiedades y otros'; $g[$n] = ($g[$n] ?? 0) + (int)$a['balance']; } $S['groups'] = array_values(array_filter(array_map(fn($n, $v) => ['name' => $n, 'total' => $v], array_keys($g), $g), fn($x) => $x['total'] !== 0)); }
+    if (!empty($sec['accounts'])) { $S['accounts'] = array_map(fn($a) => ['name' => $a['name'], 'type' => $a['type'], 'balance' => (int)$a['balance']], $bal); usort($S['accounts'], fn($a, $b) => $b['balance'] <=> $a['balance']); }
+    if (!empty($sec['budget'])) { $b = Reports::budgetFor($u, date('Y-m')); $cats = array_values(array_filter($b['categories'], fn($c) => $c['budget'] > 0)); usort($cats, fn($a, $c) => $c['spent'] <=> $a['spent']);
+        $S['budget'] = ['month' => $b['month'], 'budget' => array_sum(array_column($cats, 'budget')), 'spent' => array_sum(array_column($cats, 'spent')), 'day' => (int)date('j'), 'days' => (int)date('t'), 'categories' => array_map(fn($c) => ['name' => $c['name'], 'color' => $c['color'], 'budget' => (int)$c['budget'], 'spent' => (int)$c['spent']], array_slice($cats, 0, 10))]; }
+    if (!empty($sec['goals'])) $S['goals'] = array_map(fn($g) => ['name' => $g['name'], 'target' => (int)$g['target'], 'current' => (int)$g['current'], 'target_date' => $g['target_date'], 'color' => $g['color']], all('SELECT name, target, current, target_date, color FROM goals WHERE user_id=? ORDER BY target_date IS NULL, target_date', [$u]));
+    if (!empty($sec['cashflow'])) $S['cashflow'] = array_map(fn($m) => ['month' => $m['month'], 'income' => (int)$m['income'], 'expense' => (int)$m['expense']], array_slice(Reports::monthly($u, 6), -6));
+    if (!empty($sec['bills'])) $S['bills'] = array_map(fn($e) => ['date' => $e['date'], 'name' => $e['name'], 'amount' => (int)$e['amount'], 'kind' => $e['kind'] === 'income' ? 'income' : 'bill'], array_slice(array_values(array_filter(Reports::upcoming($u, 21), fn($e) => $e['kind'] !== 'transfer' && $e['date'] >= date('Y-m-d'))), 0, 10));
+    return $out;
+}
+/** Público (sin sesión): GET /api/shared/{token}. El PIN, si lo hay, va en la cabecera X-Share-Pin. */
+$r->get('/shared/{token}', function ($p) {
+    header('Cache-Control: no-store'); header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer');
+    $ip = 'sh:' . ($_SERVER['REMOTE_ADDR'] ?? '?'); q('DELETE FROM login_attempts WHERE at<?', [time() - 900]);
+    if ((int)val('SELECT COUNT(*) FROM login_attempts WHERE ip=?', [$ip]) >= 30) throw new ApiError('Demasiados intentos. Espera unos minutos.', 429);
+    $tok = (string)$p['token']; $l = preg_match('/^[A-Za-z0-9_-]{40,50}$/', $tok) ? one('SELECT * FROM share_links WHERE token_hash=?', [hash('sha256', $tok)]) : null;
+    if (!$l || $l['revoked']) { insert('login_attempts', ['ip' => $ip, 'at' => time()]); throw new ApiError('Este enlace no está disponible.', 404); }
+    if ($l['expires_at'] && $l['expires_at'] < gmdate('Y-m-d\TH:i:s')) throw new ApiError('Este enlace venció. Pide uno nuevo.', 410);
+    if (!empty($l['pin_hash'])) {
+        if ((int)$l['locked_until'] > time()) throw new ApiError('Demasiados intentos con el PIN. Espera 15 minutos.', 429);
+        $pin = (string)($_SERVER['HTTP_X_SHARE_PIN'] ?? ''); if ($pin === '') jsonOut(['pin_required' => true, 'label' => $l['label']], 401);
+        if (!password_verify($pin, $l['pin_hash'])) { $f = (int)$l['fails'] + 1; q('UPDATE share_links SET fails=?, locked_until=? WHERE id=?', [$f >= 5 ? 0 : $f, $f >= 5 ? time() + 900 : 0, $l['id']]); insert('login_attempts', ['ip' => $ip, 'at' => time()]); jsonOut(['pin_required' => true, 'error' => 'PIN incorrecto', 'label' => $l['label']], 401); }
+        if ((int)$l['fails']) q('UPDATE share_links SET fails=0 WHERE id=?', [$l['id']]);
+    }
+    q('UPDATE share_links SET views=views+1, last_seen=? WHERE id=?', [now(), $l['id']]);
+    return sharePayload((int)$l['user_id'], json_decode((string)$l['sections'], true) ?: [], $l['label']);
+});
 $r->get('/alerts', fn() => Reports::alerts(uid()));
 $r->post('/alerts/dismiss', function () { $u = uid(); $k = trim((string)inp('key')); if ($k === '') throw new ApiError('Falta la alerta'); $days = max(1, min(90, (int)(inp('days') ?: 45)));
     if (!one('SELECT id FROM alert_state WHERE user_id=? AND akey=?', [$u, $k])) insert('alert_state', ['user_id' => $u, 'akey' => $k, 'until' => date('Y-m-d', strtotime("+$days days"))]); else q('UPDATE alert_state SET until=? WHERE user_id=? AND akey=?', [date('Y-m-d', strtotime("+$days days")), $u, $k]);
