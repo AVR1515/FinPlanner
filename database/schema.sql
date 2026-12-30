@@ -135,6 +135,13 @@ CREATE TABLE IF NOT EXISTS investment_tx (
   memo VARCHAR(300)
 );
 CREATE INDEX idx_invtx_account ON investment_tx(account_id);
+CREATE TABLE IF NOT EXISTS security_prices (
+  id {PK},
+  security_id INTEGER NOT NULL,
+  date VARCHAR(10) NOT NULL,
+  price BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX idx_secprice ON security_prices(security_id, date);
 CREATE TABLE IF NOT EXISTS watchlist (
   id {PK},
   user_id INTEGER NOT NULL,

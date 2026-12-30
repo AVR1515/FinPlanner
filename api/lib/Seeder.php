@@ -61,6 +61,11 @@ class Seeder {
         $sec = [];
         foreach ([['VTI', 'Vanguard Total Stock Market ETF', 'etf', 268.40], ['AAPL', 'Apple Inc.', 'stock', 232.15], ['MSFT', 'Microsoft Corp.', 'stock', 441.20], ['BND', 'Vanguard Total Bond ETF', 'etf', 72.30], ['VXUS', 'Vanguard Total Intl Stock ETF', 'etf', 62.85], ['FXAIX', 'Fidelity 500 Index Fund', 'fund', 198.10]] as [$s, $n, $t, $p])
             $sec[$s] = insert('securities', ['user_id' => $uid, 'symbol' => $s, 'name' => $n, 'type' => $t, 'price' => cents($p), 'prev_price' => cents($p * (1 + (mt_rand(-150, 150) / 10000))), 'price_date' => $today->format('Y-m-d')]);
+        foreach ($sec as $sym => $sid) { // ~400 days of synthetic daily prices ending at today's price
+            $cur = (int)val('SELECT price FROM securities WHERE id=?', [$sid]); $pr = $cur / 100; $seq = [];
+            for ($i = 0; $i <= 400; $i++) { $dt = (clone $today)->modify("-$i days"); if ((int)$dt->format('N') >= 6) continue; $seq[] = [$dt->format('Y-m-d'), (int)round($pr * 100)]; $pr = $pr / (1 + (mt_rand(-110, 120) / 10000)); }
+            foreach (array_reverse($seq) as [$dd, $pp]) insert('security_prices', ['security_id' => $sid, 'date' => $dd, 'price' => $pp]);
+        }
         $buy = function ($acct, $s, $date, $qty, $price) use ($uid, $sec) {
             insert('investment_tx', ['user_id' => $uid, 'account_id' => $acct, 'security_id' => $sec[$s], 'date' => $date, 'action' => 'buy', 'quantity' => $qty, 'price' => cents($price), 'fees' => 0, 'amount' => cents($qty * $price)]);
         };

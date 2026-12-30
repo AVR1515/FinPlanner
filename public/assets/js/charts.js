@@ -18,14 +18,15 @@ export function barChart({ labels, series, height = 240, tipFmt = money, width =
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">${g}</svg>`;
 }
 /** Area/line chart. points: [{label,value}] ; series for multiple lines */
-export function lineChart({ labels, series, height = 240, area = true, width = 700 }) {
+export function lineChart({ labels, series, height = 240, area = true, width = 700, zoom = false }) {
   const W = width, H = height, L = 52, R = 10, T = 12, B = 26; const all = series.flatMap((s) => s.values);
   let min = Math.min(0, ...all), max = Math.max(1, ...all); if (min < 0) min = -nice(-min); max = nice(max); if (min === max) max = min + 1;
+  if (zoom) { const lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * 0.18 || Math.abs(hi) * 0.01 || 1; min = lo - pad; max = hi + pad; }
   const iw = W - L - R, ih = H - T - B; const n = Math.max(1, labels.length - 1);
   const X = (i) => L + (iw * i) / n, Y = (v) => T + ih - ((v - min) / (max - min)) * ih;
   let g = '';
   for (let i = 0; i <= 4; i++) { const v = min + ((max - min) * i) / 4; const y = Y(v); g += `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 8}" y="${y + 4}" text-anchor="end">${short(v)}</text>`; }
-  const step = Math.ceil(labels.length / 8); labels.forEach((lb, i) => { if (i % step === 0 || (i === labels.length - 1 && (i % step) > step * 0.6)) g += `<text x="${X(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'}">${esc(lb)}</text>`; });
+  const step = Math.ceil(labels.length / (W < 450 ? 4 : 8)); labels.forEach((lb, i) => { if (i % step === 0 || (i === labels.length - 1 && (i % step) > step * 0.6)) g += `<text x="${X(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'}">${esc(lb)}</text>`; });
   const id = 'g' + Math.random().toString(36).slice(2, 7);
   series.forEach((s, k) => {
     const pts = s.values.map((v, i) => [X(i), Y(v)]); const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');

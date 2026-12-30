@@ -101,6 +101,28 @@ class Finance {
         }
         return $out;
     }
+    public static function recordPrice(int $secId, string $date, int $price): void {
+        if ($price <= 0 || !$date) return; $ex = val('SELECT id FROM security_prices WHERE security_id=? AND date=?', [$secId, $date]);
+        if ($ex) q('UPDATE security_prices SET price=? WHERE id=?', [$price, $ex]); else insert('security_prices', ['security_id' => $secId, 'date' => $date, 'price' => $price]);
+    }
+    /** Portfolio market value per date = shares held × last known price. */
+    public static function portfolioHistory(int $uid, string $from = '0000-00-00'): array {
+        $txs = all('SELECT security_id, date, action, quantity FROM investment_tx WHERE user_id=? AND security_id IS NOT NULL ORDER BY date, id', [$uid]); if (!$txs) return [];
+        $ids = array_unique(array_column($txs, 'security_id')); $prices = []; $dates = [];
+        foreach ($ids as $id) foreach (all('SELECT date, price FROM security_prices WHERE security_id=? ORDER BY date', [$id]) as $r) { $prices[$id][] = [$r['date'], (int)$r['price']]; if ($r['date'] >= $from) $dates[$r['date']] = 1; }
+        ksort($dates); $out = [];
+        $by = []; foreach ($txs as $t) $by[$t['security_id']][] = $t;
+        foreach (array_keys($dates) as $d) {
+            $total = 0;
+            foreach ($by as $sid => $list) {
+                $q = 0.0; foreach ($list as $t) { if ($t['date'] > $d) break; $x = (float)$t['quantity']; if (in_array($t['action'], ['buy', 'reinvest', 'add'])) $q += $x; elseif (in_array($t['action'], ['sell', 'remove'])) $q -= $x; elseif ($t['action'] === 'split' && $x > 0) $q *= $x; }
+                if ($q < 1e-9) continue; $pr = 0; foreach ($prices[$sid] ?? [] as [$pd, $pp]) { if ($pd > $d) break; $pr = $pp; }
+                $total += $q * $pr;
+            }
+            if ($total > 0) $out[] = ['date' => $d, 'value' => (int)round($total)];
+        }
+        return $out;
+    }
     public static function holdingsValueByAccount(int $uid): array {
         $r = []; foreach (self::positions($uid) as $p) $r[$p['account_id']] = ($r[$p['account_id']] ?? 0) + $p['value']; return $r;
     }

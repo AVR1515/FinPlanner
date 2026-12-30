@@ -32,6 +32,10 @@ function migrate(PDO $pdo): void {
         $pdo->exec('ALTER TABLE transactions ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 1'); $pdo->exec('ALTER TABLE transactions ADD COLUMN excluded INTEGER NOT NULL DEFAULT 0');
     }
     try { $pdo->query('SELECT prev_price FROM securities LIMIT 1'); } catch (Throwable $e) { $pdo->exec('ALTER TABLE securities ADD COLUMN prev_price BIGINT NOT NULL DEFAULT 0'); }
+    try { $pdo->query('SELECT 1 FROM security_prices LIMIT 1'); } catch (Throwable $e) {
+        $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        $pdo->exec("CREATE TABLE security_prices (id $pk, security_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, price BIGINT NOT NULL)"); $pdo->exec('CREATE UNIQUE INDEX idx_secprice ON security_prices(security_id, date)');
+    }
     try { $pdo->query('SELECT 1 FROM reconciliations LIMIT 1'); } catch (Throwable $e) {
         $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
         $pdo->exec("CREATE TABLE reconciliations (id $pk, user_id INTEGER NOT NULL, account_id INTEGER NOT NULL, statement_date VARCHAR(10) NOT NULL, ending_balance BIGINT NOT NULL, tx_count INTEGER NOT NULL DEFAULT 0, adjustment BIGINT NOT NULL DEFAULT 0, created_at VARCHAR(25) NOT NULL)");

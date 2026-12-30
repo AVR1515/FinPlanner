@@ -227,3 +227,7 @@ a.tile:hover { border-color: var(--accent); }
 .goal-tpl { border: 1px solid var(--border); border-radius: var(--radius); padding: 22px 14px; text-align: center; background: var(--surface); cursor: pointer; font-weight: 600; color: var(--text); } .goal-tpl:hover { border-color: var(--accent); } .goal-tpl .em { font-size: 34px; display: block; margin-bottom: 8px; }
 @media (max-width: 1000px) { .plan { grid-template-columns: 1fr; } .plan-side { border-right: 0; border-bottom: 1px solid var(--border); } .nw-row, .nw-acct { grid-template-columns: 24px minmax(0, 1fr) 110px; } .nw-row > .chg, .nw-acct > .chg { display: none; } }
 .cal { display: block; } .cal small, .cal b { display: block; }
+
+.fp-pop { position: absolute; z-index: 200; box-shadow: var(--shadow-lg, 0 12px 32px rgba(0,0,0,.35)); }
+#ttable.hide-account .c-account, #ttable.hide-category .c-category, #ttable.hide-excl .c-excl { display: none; } #ttable.hide-memo .cell-sub { display: none; }
+.fp-pop > .pad { padding: 16px; } .fp-pop .field { margin-bottom: 10px; }

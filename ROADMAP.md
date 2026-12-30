@@ -154,3 +154,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - **Salud financiera:** puntaje con 6 sub-métricas (Tasa de gasto, Flujo de efectivo, Patrimonio, Deuda, Colchón, Liquidez), etapa de vida y formas de mejorar.
 - **Patrimonio:** rangos 1M–Todo, cambio por cuenta/grupo, relación deuda/activos, desglose $/%, preguntas rápidas a la IA.
 - **Plan de gastos:** panel Ingresos / Facturas / Gasto planificado / Otros gastos / Metas con 'Disponible este mes'; estados Pagada/Vencida/Recibido; burbujas de otros gastos; plantillas de metas.
+
+## Hito 8 — Historial de inversiones y toolbar de Transacciones (completado)
+- Historial diario de precios (`security_prices`), alimentado por cotizaciones y operaciones; valor del portafolio por fecha con rangos 1S–Todo en Inversiones y en el Dashboard.
+- Transacciones: ventanas de Fecha y Filtro (cuenta, categoría, estado, importe, sin categoría/sin revisar/grandes/excluidas), columnas configurables y menú ⋮ (revisar visibles, exportar, importar, restablecer).

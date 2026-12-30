@@ -107,6 +107,7 @@ function txRows(int $u, array $f, bool $withCount = true): array {
     if (!empty($f['account_id'])) $add('t.account_id=?', (int)$f['account_id']);
     if (!empty($f['category_id'])) { $cid = (int)$f['category_id']; $ids = array_merge([$cid], array_column(all('SELECT id FROM categories WHERE user_id=? AND parent_id=?', [$u, $cid]), 'id')); $w[] = '(t.category_id IN (' . implode(',', array_map('intval', $ids)) . ') OR t.id IN (SELECT transaction_id FROM splits WHERE category_id IN (' . implode(',', array_map('intval', $ids)) . ')))'; }
     if (($f['unreviewed'] ?? '') === '1') $w[] = 't.reviewed=0';
+    if (($f['excluded'] ?? '') === '1') $w[] = 't.excluded=1';
     if (($f['large'] ?? '') === '1') $w[] = 'ABS(t.amount)>=50000 AND t.transfer_id IS NULL';
     if (($f['uncategorized'] ?? '') === '1') $w[] = 't.category_id IS NULL AND t.is_split=0 AND t.transfer_id IS NULL';
     if (!empty($f['from'])) $add('t.date>=?', $f['from']);
@@ -209,7 +210,7 @@ $r->get('/dashboard', function () {
     $hist = all('SELECT date, assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$u]);
     return ['month' => $m, 'income' => $cur['income'], 'expense' => $cur['expense'], 'monthly' => $monthly, 'top_categories' => $top, 'budget_total' => $bt, 'budget_spent' => $bs,
         'upcoming' => array_slice(Reports::upcoming($u, 14), 0, 8), 'goals' => $goals, 'recent' => txRows($u, ['limit' => 8], false)['rows'], 'networth' => Finance::networth($u), 'networth_history' => $hist,
-        'alerts' => Reports::alerts($u), 'insights' => Reports::insights($u), 'accounts' => $bal, 'health' => Reports::health($u), 'review' => Reports::review($u), 'budget_cats' => $bud['categories'], 'positions' => Finance::positions($u), 'spent_week' => Reports::spentSince($u, date('Y-m-d', strtotime('last sunday', strtotime('tomorrow')))), 'week_start' => date('Y-m-d', strtotime('last sunday', strtotime('tomorrow')))];
+        'alerts' => Reports::alerts($u), 'insights' => Reports::insights($u), 'accounts' => $bal, 'inv_history' => Finance::portfolioHistory($u, date('Y-m-d', strtotime('-35 days'))), 'health' => Reports::health($u), 'review' => Reports::review($u), 'budget_cats' => $bud['categories'], 'positions' => Finance::positions($u), 'spent_week' => Reports::spentSince($u, date('Y-m-d', strtotime('last sunday', strtotime('tomorrow')))), 'week_start' => date('Y-m-d', strtotime('last sunday', strtotime('tomorrow')))];
 });
 $r->get('/upcoming', fn() => Reports::upcoming(uid(), (int)($_GET['days'] ?? 60)));
 $r->get('/plan', fn() => Reports::plan(uid(), preg_match('/^\d{4}-\d{2}$/', $_GET['month'] ?? '') ? $_GET['month'] : date('Y-m')));
@@ -241,6 +242,10 @@ $r->get('/reports/{kind}', function ($p) {
 });
 
 // ---------- Investments ----------
+$r->get('/investments/history', function () {
+    $d = ['1W' => 7, '1M' => 30, '3M' => 90, '6M' => 180, '1Y' => 365]; $r = $_GET['range'] ?? '3M'; $from = isset($d[$r]) ? date('Y-m-d', strtotime('-' . $d[$r] . ' days')) : '0000-00-00';
+    return ['range' => $r, 'series' => Finance::portfolioHistory(uid(), $from)];
+});
 $r->get('/investments', function () {
     $u = uid(); $pos = Finance::positions($u); $accts = array_values(array_filter(Finance::balances($u), fn($a) => in_array($a['type'], ['investment', 'retirement'])));
     $alloc = []; foreach ($pos as $p) $alloc[$p['type']] = ($alloc[$p['type']] ?? 0) + $p['value'];
@@ -254,7 +259,7 @@ $r->post('/investments/tx', function () {
     if (!$sid && !empty($b['symbol'])) { $sym = strtoupper(trim($b['symbol'])); $sid = one('SELECT id FROM securities WHERE user_id=? AND symbol=?', [$u, $sym])['id'] ?? insert('securities', ['user_id' => $u, 'symbol' => $sym, 'name' => $b['name'] ?? $sym, 'type' => $b['type'] ?? 'stock', 'price' => (int)($b['price'] ?? 0), 'price_date' => $b['date']]); }
     $qty = (float)($b['quantity'] ?? 0); $price = (int)($b['price'] ?? 0); $fees = (int)($b['fees'] ?? 0); $amount = isset($b['amount']) ? (int)$b['amount'] : (int)round($qty * $price);
     $id = insert('investment_tx', ['user_id' => $u, 'account_id' => $acct, 'security_id' => $sid, 'date' => $b['date'], 'action' => $b['action'], 'quantity' => $qty, 'price' => $price, 'fees' => $fees, 'amount' => $amount, 'memo' => $b['memo'] ?? null]);
-    if ($sid && $price > 0) q('UPDATE securities SET price=?, price_date=? WHERE id=?', [$price, $b['date'], $sid]);
+    if ($sid && $price > 0) { q('UPDATE securities SET price=?, price_date=? WHERE id=?', [$price, $b['date'], $sid]); Finance::recordPrice((int)$sid, (string)$b['date'], (int)$price); }
     Finance::snapshot($u); return ['id' => $id];
 });
 $r->delete('/investments/tx/{id}', function ($p) { q('DELETE FROM investment_tx WHERE id=? AND user_id=?', [$p['id'], uid()]); return ['ok' => true]; });
