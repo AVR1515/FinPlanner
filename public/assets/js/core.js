@@ -4,7 +4,11 @@ export const state = { user: null, csrf: '', accounts: [], categories: [], setti
 export async function api(method, path, body) {
   const opt = { method, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': state.csrf }, credentials: 'same-origin' };
   if (body !== undefined) opt.body = JSON.stringify(body);
-  const res = await fetch('/api' + path, opt);
+  let res; try { res = await fetch('/api' + path, opt); } catch (e) {
+    // Sin red: las transacciones nuevas se guardan en el dispositivo y se envían al volver la conexión.
+    if (method === 'POST' && path === '/transactions' && body) { const { enqueue } = await import('./offline.js'); enqueue(body); return { queued: true, id: null }; }
+    const off = new Error('Sin conexión a internet: esta acción necesita red'); off.offline = true; throw off;
+  }
   let data = null; try { data = await res.json(); } catch {}
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/auth')) { location.hash = '#/login'; location.reload(); }

@@ -155,6 +155,9 @@ call('POST', '/alerts/dismiss', ['key' => $m2[0]['key']]); [, $al3] = call('GET'
 call('POST', '/alerts/restore'); call('PUT', '/alerts/prefs', ['thresholds' => [50], 'pace' => 0, 'low_balance' => 0, 'big_charge' => 0, 'bills_days' => 0, 'uncategorized' => 0, 'email' => 0]); [, $al4] = call('GET', '/alerts'); [, $pf2] = call('GET', '/alerts/prefs');
 t('alertas: las preferencias cambian lo que se avisa', $pf2['thresholds'] === [50] && count(array_filter($al4, fn($x) => $x['kind'] !== 'budget')) === 0, json_encode($pf2));
 call('PUT', '/alerts/prefs', ['thresholds' => [80, 100], 'pace' => 1, 'low_balance' => 500, 'big_charge' => 500, 'bills_days' => 3, 'uncategorized' => 1, 'email' => 0]);
+[, $oa] = call('POST', '/accounts', ['name' => 'Offline Acct', 'type' => 'checking']); $ob = ['account_id' => $oa['id'], 'date' => date('Y-m-d'), 'amount' => -1234, 'payee' => 'Capturada offline', 'client_id' => 'abc-123', 'no_rules' => 1];
+[, $o1] = call('POST', '/transactions', $ob); [, $o2] = call('POST', '/transactions', $ob); [, $oc] = call('GET', '/transactions?q=' . urlencode('Capturada offline'));
+t('sin conexión: reenviar con el mismo client_id no duplica la transacción', $o1['id'] === $o2['id'] && !empty($o2['duplicate']) && count($oc['rows']) === 1, json_encode([$o1, $o2, count($oc['rows'])]));
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);

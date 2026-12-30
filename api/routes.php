@@ -368,9 +368,13 @@ $r->post('/transactions', function () {
     $u = uid(); $b = body(); $acct = (int)($b['account_id'] ?? 0);
     if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$acct, $u])) throw new ApiError('Cuenta inválida');
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($b['date'] ?? ''))) throw new ApiError('Fecha inválida');
+    // Captura sin conexión: el mismo client_id nunca crea dos veces la transacción (reintentos seguros).
+    $cid = preg_replace('/[^a-zA-Z0-9-]/', '', (string)($b['client_id'] ?? '')); $cid = $cid !== '' ? 'off:' . substr($cid, 0, 60) : null;
+    if ($cid && ($ex = one('SELECT id FROM transactions WHERE user_id=? AND external_id=?', [$u, $cid]))) return ['id' => (int)$ex['id'], 'duplicate' => true];
     $amount = (int)($b['amount'] ?? 0); $splits = $b['splits'] ?? []; $cat = !empty($b['category_id']) ? (int)$b['category_id'] : null; $payee = trim((string)($b['payee'] ?? '')); $tags = trim((string)($b['tags'] ?? ''), ', ');
     if (empty($b['transfer_account_id']) && !$splits && empty($b['no_rules'])) [$payee, $cat, $tags] = Finance::applyRules($u, $payee, $cat, $tags);
     $row = ['user_id' => $u, 'account_id' => $acct, 'date' => $b['date'], 'amount' => $amount, 'payee' => $payee, 'original_payee' => $b['payee'] ?? null, 'category_id' => $splits ? null : $cat, 'memo' => $b['memo'] ?? null, 'check_no' => $b['check_no'] ?? null, 'status' => $b['status'] ?? 'cleared', 'is_split' => $splits ? 1 : 0, 'tags' => $tags ?: null, 'tax_tag' => !empty($b['tax_tag']) ? substr((string)$b['tax_tag'], 0, 30) : null, 'created_at' => now()];
+    if ($cid) $row['external_id'] = $cid;
     $id = insert('transactions', $row); if ($splits) saveSplits($id, $splits);
     logChange($u, 'create', $id, 'Creó ' . txLabel($row), ['id' => $id]);
     if (!empty($b['transfer_account_id'])) {

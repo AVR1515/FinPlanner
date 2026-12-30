@@ -1,5 +1,6 @@
 import { state, get, post, put, qs, esc, icon, money, moneyCls, fmtDate, catOptions, accountOptions, empty, toast, confirmBox, debounce, download, today, loading, monthLabel, typeLabel } from '../core.js';
 import { openTxForm } from './txform.js';
+import { pendingCard, openPending } from '../offline.js';
 import { renderInsights } from './transactions-insights.js';
 import { openDuplicates } from './duplicates.js';
 import { openReceipt, openAiCategorize } from './ai-tools.js';
@@ -12,7 +13,7 @@ export async function render(el, { query }) {
     const d = new Date(), y = d.getFullYear(), m = d.getMonth(), p = (n) => String(n).padStart(2, '0'), iso = (dt) => `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
     switch (f.range) { case 'month': return [`${y}-${p(m + 1)}-01`, '']; case 'last': return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))]; case '90': return [iso(new Date(Date.now() - 90 * 864e5)), '']; case 'year': return [`${y}-01-01`, '']; case 'custom': return [f.from, f.to]; default: return ['', '']; }
   };
-  el.innerHTML = `<div class="with-panel"><div id="panel"></div><div style="min-width:0">
+  el.innerHTML = `<div class="with-panel"><div id="panel"></div><div style="min-width:0">${pendingCard()}
     <div class="page-head" style="margin-bottom:14px"><h1>Transacciones</h1><div class="actions"><button class="btn" id="rcb" title="Leer un recibo con IA">${icon('image', 'sm')} Recibo</button><button class="btn" id="aib" title="Categorizar con IA">${icon('sparkles', 'sm')} Categorizar</button><button class="btn" id="dupb">${icon('copy', 'sm')} Duplicados <span class="chip warn" id="dupn" style="display:none"></span></button><button class="btn" id="insb">${icon('bar-chart', 'sm')} Análisis</button><button class="btn" id="exp">${icon('download', 'sm')} CSV</button><a class="btn" href="#/settings/import">${icon('upload', 'sm')} Importar</a></div></div>
     <div class="tabs" id="tabs" style="margin-bottom:14px"><button data-t="">Todas</button><button data-t="expense">Gastos</button><button data-t="income">Ingresos</button><button data-t="transfer">Transferencias</button></div>
     <div id="ins" style="display:none;margin-bottom:14px"></div>
@@ -25,6 +26,7 @@ export async function render(el, { query }) {
       <div id="bulk" style="display:none;align-items:center;gap:10px;padding:10px 20px;background:var(--accent-soft);flex-wrap:wrap"><b id="bulkn"></b><select class="input sm" id="bulkcat" style="width:190px">${catOptions('', { blank: 'Asignar categoría…' })}</select><button class="btn sm" id="bulkrev">${icon('check', 'sm')} Marcar revisadas</button><button class="btn sm" id="bulkex">Excluir de informes</button><button class="btn sm danger" id="bulkdel">${icon('trash-2', 'sm')} Eliminar</button><button class="btn sm ghost" id="bulkclr">Quitar selección</button></div>
       <div class="table-wrap"><table class="t" id="ttable"><thead><tr><th style="width:30px"><input type="checkbox" id="all"></th><th style="width:36px" title="Revisada">${icon('check', 'sm')}</th><th class="sortable" data-sort="date">Fecha</th><th class="hide-m c-account">Cuenta</th><th class="sortable" data-sort="payee">Beneficiario</th><th class="hide-m c-category">Categoría</th><th class="hide-m c-excl" title="Excluir de informes y planes">Excluir</th><th class="r sortable" data-sort="amount">Importe</th></tr></thead><tbody id="tb"></tbody></table></div><div id="more" style="padding:14px;text-align:center"></div></div></div></div>`;
   const $ = (s) => el.querySelector(s);
+  $('#pcb')?.addEventListener('click', openPending);
   const drawPanel = () => { $('#panel').innerHTML = accountsPanelHTML(f.account_id); };
   const drawHeader = () => {
     const a = state.accounts.find((x) => x.id == f.account_id); const open = state.accounts.filter((x) => !x.closed);

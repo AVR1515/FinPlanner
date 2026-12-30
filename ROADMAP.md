@@ -273,3 +273,8 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 ## Hito 33 — Alertas de presupuesto y paleta de comandos
 - Alertas configurables (umbrales 50–120%, ritmo de gasto, saldo bajo, cargo grande, facturas por vencer, sin categoría), con descarte, aviso al entrar, notificaciones del navegador y resumen por correo (`api/cron/alerts.php`).
 - Paleta de comandos (Ctrl/Cmd+K): pantallas, acciones, cuentas, categorías y búsqueda de transacciones, con búsqueda aproximada y teclado.
+
+## Hito 34 — Modo sin conexión
+- Service worker guarda las lecturas de la API: sin red se consultan los últimos datos vistos; se borran al cerrar sesión.
+- Captura de transacciones sin red (formulario y entrada rápida): se guardan en el dispositivo y se envían solas al volver la conexión (y cada 30 s), con `client_id` para que un reintento nunca duplique.
+- Barra de estado, lista de pendientes (descartar/reintentar) y tarjeta de pendientes en Transacciones.

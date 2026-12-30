@@ -3,6 +3,7 @@ import { loginWithPasskey, passkeysSupported } from './passkeys.js';
 import { modal, state, get, post, $, $$, esc, icon, refreshState, applyTheme, toast, loading, api } from './core.js';
 import { openTxForm } from './views/txform.js';
 import { initFx } from './fx.js';
+import { initOffline } from './offline.js';
 import { initPalette } from './palette.js';
 import { loadAlerts, announce, openAlerts, openAlertPrefs } from './alerts-ui.js';
 
@@ -67,7 +68,7 @@ function renderShell() {
       <a class="btn ask-ai" href="#/ai">${icon('sparkles', 'sm')}<span class="hide-m">Preguntar a la IA</span></a><button class="btn ghost icon-only" id="help" title="Ayuda" aria-label="Ayuda">${icon('help-circle')}</button><a class="btn ghost icon-only" href="#/settings" title="Ajustes" aria-label="Ajustes">${icon('settings')}</a><button class="btn ghost icon-only bell" id="bell" title="Notificaciones" aria-label="Notificaciones">${icon('bell')}</button><button class="btn ghost icon-only" id="theme" title="Cambiar tema" aria-label="Cambiar tema">${icon('moon')}</button>
       <button class="btn" id="refresh" title="Actualizar cuentas conectadas">${icon('refresh-cw', 'sm')}<span class="hide-m">Actualizar</span></button><button class="btn" id="quick" title="Entrada rápida (Q)">${icon('zap', 'sm')}<span class="hide-m">Rápida</span></button><button class="btn primary" id="addtx">${icon('plus', 'sm')}<span class="hide-m">Nueva transacción</span></button><button class="avatar avatar-btn" id="avatar" title="Mi cuenta" aria-label="Mi cuenta">${esc((state.user.name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</button></header>
       <main class="content" id="view"></main></div><a class="fab-ai" href="#/ai" title="Preguntar a la IA" aria-label="Preguntar a la IA">${icon('sparkles')}</a></div>`;
-  const logout = async () => { await post('/auth/logout'); location.hash = ''; location.reload(); };
+  const logout = async () => { await post('/auth/logout'); navigator.serviceWorker?.controller?.postMessage('clear-api'); location.hash = ''; location.reload(); };
   const setRail = (c) => { $('.app').classList.toggle('collapsed', c); localStorage.setItem('fp_rail', c ? '1' : '0'); $('#rail').innerHTML = `${icon(c ? 'chevron-right' : 'chevron-left', 'sm')}<span class="rail-text">Contraer</span>`; $('#rail').title = c ? 'Expandir menú' : 'Contraer menú'; };
   $('#rail').onclick = () => setRail(!$('.app').classList.contains('collapsed')); setRail($('.app').classList.contains('collapsed'));
   const help = () => modal({ title: 'Ayuda', body: `<div class="help">
@@ -89,7 +90,7 @@ function renderShell() {
   $('#quick').onclick = () => openQuick(() => route());
   const ago = (iso) => { if (!iso) return 'nunca'; const s = (Date.now() - new Date(iso.replace(' ', 'T') + (iso.includes('Z') || iso.includes('+') ? '' : 'Z')).getTime()) / 1000; return s < 90 ? 'hace un momento' : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : `hace ${Math.round(s / 86400)} d`; };
   const doSync = async (auto) => {
-    const b = $('#refresh'); if (!b || b.disabled) return; b.disabled = true; b.classList.add('spinning');
+    const b = $('#refresh'); if (!b || b.disabled) return; if (!navigator.onLine) { if (!auto) toast('Sin conexión: no se pueden actualizar las cuentas ahora', 'error'); return; } b.disabled = true; b.classList.add('spinning');
     try {
       const r = await post('/sync/all', { auto: auto ? 1 : 0 });
       if (r.errors.length && !auto) toast(r.errors[0], 'error'); else if (!auto) toast(r.connections ? (r.transactions_new ? `Actualizado: +${r.transactions_new} transacciones nuevas` : 'Todo al día, sin movimientos nuevos') : 'Vista actualizada. Conecta tu banco en Ajustes → Conexiones bancarias para traer movimientos automáticamente.');
@@ -106,6 +107,7 @@ function renderShell() {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     localStorage.setItem('fp_theme', next); applyTheme(next); setIcon(); state.settings.theme = next; api('PUT', '/settings', { theme: next }).catch(() => {});
   };
+  initOffline();
   loadAlerts().then((a) => setTimeout(() => announce(a), 1200)).catch(() => {});
   $('#bell').onclick = openAlerts;
   initPalette({ newTx: () => openTxForm({ onSaved: () => route() }), quick: () => openQuick(() => route()), refresh: () => $('#refresh')?.click(), theme: () => $('#theme').click(), alerts: openAlerts, alertPrefs: openAlertPrefs, sidebar: () => $('#rail')?.click() });
