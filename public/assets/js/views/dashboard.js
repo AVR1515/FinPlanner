@@ -1,16 +1,17 @@
 import { get, post, put, state, esc, icon, money, moneyCls, fmtDate, monthLabel, pct, empty, toast, typeIcon, typeLabel, modal, toCents, today } from '../core.js';
 import { barChart, lineChart, donutBlock, donut, progress, gaugeArcs, scoreGauge, PALETTE } from '../charts.js';
-import { briefingHTML, kpisHTML, projHTML, changesHTML } from './dash-insights.js';
+import { briefingHTML, kpisHTML, projHTML, changesHTML, emergencyHTML } from './dash-insights.js';
 import { accountsPanelHTML, bindAccountsPanel } from './acctpanel.js';
 
 // id → [title, size, link]
 const WIDGETS = {
-  briefing: ['Resumen del día', 2], kpis: ['Cifras del mes', 2], cashproj: ['Flujo de efectivo proyectado', 2], changes: ['Qué cambió', 1],
+  briefing: ['Resumen del día', 2], kpis: ['Cifras del mes', 2], cashproj: ['Flujo de efectivo proyectado', 2], changes: ['Qué cambió', 1], emergency: ['Fondo de emergencia', 1],
   health: ['Salud financiera', 1], networth: ['Patrimonio', 2], recent: ['Transacciones recientes', 1], plan: ['Plan de gastos', 2], topcats: ['Principales categorías', 1],
   review: ['Revisar transacciones', 1], income6: ['Ingresos (6 meses)', 1], spending6: ['Gastos (6 meses)', 1], bills: ['Facturas e ingresos', 1], investments: ['Inversiones', 1],
   holdings: ['Movimientos del día', 1], credit: ['Puntaje de crédito', 1], alerts: ['Alertas e ideas', 1],
 };
 const DEFAULT_ORDER = Object.keys(WIDGETS);
+const PRESETS = { 'Completo': DEFAULT_ORDER, 'Esencial': ['briefing', 'kpis', 'plan', 'bills', 'networth', 'recent'], 'Ahorro y deudas': ['briefing', 'kpis', 'emergency', 'cashproj', 'plan', 'health', 'networth'], 'Inversión': ['networth', 'investments', 'holdings', 'kpis', 'health'] };
 const cfg = () => { const c = state.settings.dashboard || {}; const order = [...(c.order || []).filter((k) => WIDGETS[k]), ...DEFAULT_ORDER.filter((k) => !(c.order || []).includes(k))]; return { order, hidden: c.hidden || [] }; };
 
 export async function render(el) {
@@ -19,7 +20,7 @@ export async function render(el) {
   const [d, H] = await Promise.all([get('/dashboard'), get('/insights/home?since=' + (localStorage.fp_prev_day || '')).catch(() => null)]); const range = { v: 'ytd' };
   const head = (t, link, sub) => `<div class="card-head"><div><h2>${t}</h2>${sub ? `<div class="muted" style="font-size:12.5px">${sub}</div>` : ''}</div>${link ? `<a href="${link[0]}">${link[1]}</a>` : ''}</div>`;
   const W = {
-    briefing: () => (H ? briefingHTML(H) : ''), kpis: () => (H ? kpisHTML(H) : ''), cashproj: () => (H ? projHTML(H) : ''), changes: () => (H ? changesHTML(H) : ''),
+    briefing: () => (H ? briefingHTML(H) : ''), kpis: () => (H ? kpisHTML(H) : ''), cashproj: () => (H ? projHTML(H) : ''), changes: () => (H ? changesHTML(H) : ''), emergency: () => (H ? emergencyHTML(H) : ''),
     health: () => { const h = d.health; return `<div class="card"><div class="card-head"><h2>Salud financiera</h2><a href="#/health">Detalles</a></div><div class="card-body gauge-wrap">${gaugeArcs({ rings: [{ value: h.control, color: '#38bdf8', name: 'Control' }, { value: h.growth, color: '#a78bfa', name: 'Crecimiento' }, { value: h.resilience, color: '#3b82f6', name: 'Resiliencia' }], score: h.score, label: 'Puntaje de salud', size: 230 })}<div><span class="chip ${h.score >= 60 ? 'pos' : 'warn'}">${h.label}</span></div>
       <div class="gauge-sub"><div><span><i class="dot" style="background:#38bdf8"></i> ${icon('target', 'sm')} Control</span><b>${h.control}</b></div><div><span><i class="dot" style="background:#a78bfa"></i> ${icon('trending-up', 'sm')} Crecimiento</span><b>${h.growth}</b></div><div><span><i class="dot" style="background:#3b82f6"></i> ${icon('shield-check', 'sm')} Resiliencia</span><b>${h.resilience}</b></div></div>
       <p class="sub" style="margin-top:12px;font-size:12.5px">${h.tips.length ? esc(h.tips[0]) : `Ahorras ${h.savings_rate}% de tus ingresos y tienes ${h.emergency_months} meses de gastos en efectivo.`}</p></div></div>`; },
@@ -50,20 +51,21 @@ export async function render(el) {
     return `<div class="card-head"><div><h2>Patrimonio</h2><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-top:4px"><b class="num" style="font-size:26px">${money(cur, { round: true })}</b><span class="chip ${ch >= 0 ? 'pos' : 'neg'}">${ch >= 0 ? '▲' : '▼'} ${money(Math.abs(ch), { round: true })} (${Math.abs(p).toFixed(1)}%)</span></div></div><div class="actions"><span class="muted">${d.accounts.filter((a) => !a.closed).length} cuentas</span><select class="input sm" id="nw-range" style="width:auto"><option value="ytd" ${range.v === 'ytd' ? 'selected' : ''}>Este año</option><option value="12m" ${range.v === '12m' ? 'selected' : ''}>12 meses</option><option value="all" ${range.v === 'all' ? 'selected' : ''}>Todo</option></select></div></div><div class="card-body">${s.length > 1 ? lineChart({ labels: s.map((x) => fmtDate(x.date, { month: 'short', year: '2-digit' })), series: [{ name: 'Patrimonio neto', color: '#4f46e5', values: s.map(v) }], height: 250, width: 560, zoom: true }) : '<div class="sub">Historial en construcción.</div>'}</div>`; };
 
   const draw = () => {
-    const c = cfg(); const vis = c.order.filter((k) => !c.hidden.includes(k));
-    el.innerHTML = `<div class="with-panel"><div>${accountsPanelHTML('')}</div><div><div class="page-head" style="margin-bottom:16px"><div><h1>Hola, ${esc(state.user.name.split(' ')[0])} 👋</h1></div><button class="btn" id="custom">${icon('settings', 'sm')} Personalizar</button></div><div class="dash-grid">${vis.filter((k) => !((k === 'investments' || k === 'holdings') && !d.positions.length)).map((k) => `<div class="${WIDGETS[k][1] === 2 ? 'w2' : ''}">${W[k]()}</div>`).join('')}</div></div></div>`;
+    const c = cfg(); const focus = localStorage.fp_focus === '1'; const vis = focus ? ['briefing', 'kpis', 'plan', 'bills'].filter((k) => !c.hidden.includes(k) || true) : c.order.filter((k) => !c.hidden.includes(k));
+    el.innerHTML = `<div class="${focus ? '' : 'with-panel'}">${focus ? '' : `<div>${accountsPanelHTML('')}</div>`}<div><div class="page-head" style="margin-bottom:16px"><div><h1>Hola, ${esc(state.user.name.split(' ')[0])} 👋</h1></div><span class="actions" style="gap:8px"><button class="btn ${focus ? 'primary' : ''}" id="focus" title="Solo lo esencial: resumen, cifras, plan y facturas">${icon('eye', 'sm')} ${focus ? 'Salir del modo enfoque' : 'Modo enfoque'}</button><button class="btn" id="custom">${icon('settings', 'sm')} Personalizar</button></span></div><div class="dash-grid">${vis.filter((k) => !((k === 'investments' || k === 'holdings') && !d.positions.length)).map((k) => `<div class="${WIDGETS[k][1] === 2 ? 'w2' : ''}">${W[k]()}</div>`).join('')}</div></div></div>`;
     const bindNw = () => { const nw = el.querySelector('#w-nw'); if (!nw) return; nw.innerHTML = nwCard(); nw.querySelector('#nw-range').onchange = (e) => { range.v = e.target.value; bindNw(); }; };
     bindNw();
-    bindAccountsPanel(el, (id) => { location.hash = id ? '#/transactions?account_id=' + id : '#/transactions'; });
+    if (!focus) bindAccountsPanel(el, (id) => { location.hash = id ? '#/transactions?account_id=' + id : '#/transactions'; });
     el.querySelectorAll('[data-bpg]').forEach((b) => (b.onclick = () => { sessionStorage.fp_bpg = b.dataset.bpg; draw(); }));
-    el.querySelector('#custom').onclick = customize;
+    el.querySelector('#custom').onclick = customize; el.querySelector('#focus').onclick = () => { localStorage.fp_focus = focus ? '0' : '1'; draw(); };
     el.querySelector('#credit-edit')?.addEventListener('click', creditForm);
   };
   const customize = () => {
     let c = cfg(); const order = [...c.order]; const hidden = new Set(c.hidden);
-    const m = modal({ title: 'Personalizar dashboard', body: '<p class="sub" style="margin-bottom:10px">Elige qué tarjetas mostrar y su orden.</p><div id="wl"></div>', foot: '<button class="btn" id="reset">Restablecer</button><button class="btn" data-close>Cancelar</button><button class="btn primary" id="save">Guardar</button>' });
+    const m = modal({ title: 'Personalizar dashboard', body: `<p class="sub" style="margin-bottom:8px">Elige un diseño listo o arma el tuyo.</p><div class="chips-wrap" style="margin-bottom:12px">${Object.keys(PRESETS).map((k) => `<button class="btn sm" data-pre="${k}">${k}</button>`).join('')}</div><div id="wl"></div>`, foot: '<button class="btn" id="reset">Restablecer</button><button class="btn" data-close>Cancelar</button><button class="btn primary" id="save">Guardar</button>' });
     const list = () => { m.$('#wl').innerHTML = order.map((k, i) => `<div class="list-item"><input type="checkbox" data-k="${k}" ${hidden.has(k) ? '' : 'checked'}><span class="grow">${WIDGETS[k][0]}</span><button class="btn ghost icon-only sm" data-up="${i}" ${i ? '' : 'disabled'}>${icon('chevron-down', 'sm').replace('class="icon sm', 'class="icon sm" style="transform:rotate(180deg)')}</button><button class="btn ghost icon-only sm" data-dn="${i}" ${i < order.length - 1 ? '' : 'disabled'}>${icon('chevron-down', 'sm')}</button></div>`).join('');
       m.$$('[data-k]').forEach((b) => (b.onchange = () => (b.checked ? hidden.delete(b.dataset.k) : hidden.add(b.dataset.k)))); m.$$('[data-up]').forEach((b) => (b.onclick = () => { const i = +b.dataset.up; [order[i - 1], order[i]] = [order[i], order[i - 1]]; list(); })); m.$$('[data-dn]').forEach((b) => (b.onclick = () => { const i = +b.dataset.dn; [order[i + 1], order[i]] = [order[i], order[i + 1]]; list(); })); };
+    m.$$('[data-pre]').forEach((x) => (x.onclick = () => { const keep = PRESETS[x.dataset.pre]; order.splice(0, order.length, ...keep, ...DEFAULT_ORDER.filter((k) => !keep.includes(k))); hidden.clear(); DEFAULT_ORDER.filter((k) => !keep.includes(k)).forEach((k) => hidden.add(k)); list(); }));
     list();
     m.$('#reset').onclick = async () => { await save({ order: DEFAULT_ORDER, hidden: [] }); m.close(); };
     m.$('#save').onclick = async () => { await save({ order, hidden: [...hidden] }); m.close(); };

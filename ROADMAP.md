@@ -312,3 +312,8 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Generador de PDF propio (sin librerías) y dos documentos: el **resumen mensual** (KPIs, hallazgos, a dónde se fue el dinero vs. mes anterior, plan de gastos, últimos 6 meses, metas, próximos pagos) y cualquier **informe del constructor** (KPIs, hallazgos, barras con comparación, evolución mensual, tabla de detalle).
 - Informes → Informes programados: envíos semanales o mensuales por correo (hasta 5 destinatarios, PDF adjunto opcional) de lo que elijas; «Enviar ahora», descargar el PDF, pausar y ver el último resultado. Botón PDF también en el constructor.
 - Envío con `php api/cron/reports.php` (cron diario) o, si no hay cron, al abrir la app (una vez al día). Si faltó un envío se manda una sola vez al volver.
+
+## Hito 42 — ¿Puedo permitírmelo?, fondo de emergencia y modo enfoque
+- Planificación → «¿Puedo permitírmelo?»: compra al contado o a cuotas (inicial, interés, meses, cuándo). Veredicto (sí / ajustado / no) con los motivos, efectivo de los próximos 90 días con y sin la compra, colchón en meses, ahorro mensual, costo real con intereses y efecto en tus metas. API `GET /afford/base`.
+- Dashboard: tarjeta «Fondo de emergencia» (meses de gastos cubiertos con efectivo y ahorros, cuánto falta para 3 y 6 meses).
+- Dashboard: diseños listos (Completo, Esencial, Ahorro y deudas, Inversión) y «Modo enfoque» con solo resumen, cifras, plan y facturas.

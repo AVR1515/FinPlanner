@@ -1,5 +1,5 @@
 // Service worker: caché del shell de la app y, para consulta sin conexión, de las lecturas (GET) de la API: primero red, y si no hay red, la última copia guardada.
-const V = 'fp-v23'; const API = 'fp-api-v1';
+const V = 'fp-v24'; const API = 'fp-api-v1';
 const NO_CACHE = /^\/api\/(auth\/(?!me$)|backup|ai\/|connections|sync|shared|share|alerts\/prefs|.*\/files|.*\/export|passkey)/;
 const SHELL = ['/', '/assets/css/app.css', '/assets/js/theme.js', '/assets/js/main.js', '/assets/js/core.js', '/assets/js/charts.js', '/assets/js/fx.js', '/assets/js/palette.js', '/assets/js/offline.js', '/assets/js/xlsx.js', '/assets/js/views/calendar.js', '/assets/js/xl-ui.js', '/assets/js/rule-prompt.js', '/assets/js/alerts-ui.js', '/assets/img/icons.svg', '/assets/fonts/inter-latin-wght-normal.woff2', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });

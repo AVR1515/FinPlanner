@@ -261,6 +261,8 @@ t('programados: «enviar ahora» registra el resultado (sin servidor de correo f
 [$cdl, , $bdl] = call('GET', '/report-schedules/' . $s1['id'] . '/pdf', null, true); t('programados: descarga el PDF del envío', $cdl === 200 && str_starts_with($bdl, '%PDF'));
 [, $pu] = call('PUT', '/report-schedules/' . $s1['id'], ['active' => 0]); t('programados: pausar quita la próxima fecha', $pu['active'] === 0 && $pu['next'] === null);
 call('DELETE', '/report-schedules/' . $s1['id']);
+[$ca, $ab] = call('GET', '/afford/base'); t('simulador: punto de partida con efectivo, flujo de 90 días y ritmo mensual', $ca === 200 && count($ab['expected']) === 91 && isset($ab['avg_expense']) && isset($ab['cash']), $ca . ' ' . substr(json_encode($ab), 0, 120));
+t('resumen del dashboard: incluye el fondo de emergencia', isset($ih['emergency']['liquid']) && array_key_exists('months', $ih['emergency']), json_encode($ih['emergency'] ?? null));
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);

@@ -44,6 +44,9 @@ class Insights {
         // Flujo proyectado (60 días)
         $f = forecastCompute($u, 60, 0, false);
         $proj = ['dates' => $f['dates'], 'expected' => $f['series']['expected'], 'cautious' => $f['series']['cautious'], 'optimistic' => $f['series']['optimistic'], 'start' => $f['start'], 'lowest' => $f['lowest'], 'first_below' => $f['first_below'], 'events' => array_slice($f['events'], 0, 8), 'daily_spend' => $f['daily_spend']];
+        // Fondo de emergencia: meses de gastos cubiertos con efectivo y ahorros
+        $liq = 0; foreach (Finance::balances($u) as $a) if (!$a['closed'] && in_array($a['type'], ['checking', 'cash', 'savings'], true)) $liq += (int)$a['balance'];
+        $mexp = $avg3 > 0 ? $avg3 : (int)round($f['daily_spend'] * 30); $emer = ['liquid' => $liq, 'avg_expense' => $mexp, 'months' => $mexp > 0 ? round(max(0, $liq) / $mexp, 1) : null, 'need3' => max(0, $mexp * 3 - $liq), 'need6' => max(0, $mexp * 6 - $liq)];
         // Frases del resumen
         $lines = [];
         if ($allow !== null) $lines[] = $over ? ['tone' => 'neg', 'icon' => 'alert-triangle', 'text' => 'Ya superaste tu plan de gastos del mes en ' . self::m($bSpent - $planned) . '.', 'link' => '#/budget']
@@ -61,7 +64,7 @@ class Insights {
             'pace' => ['projected' => $projected, 'avg3' => $avg3, 'vs_avg_pct' => $paceVsAvg, 'month_pct' => (int)round($day / $dim * 100), 'plan_pct' => $planned > 0 ? (int)round($bSpent / $planned * 100) : null],
             'allowance' => ['daily' => $allow, 'planned' => $planned, 'spent' => $bSpent, 'left' => max(0, $planned - $bSpent), 'over' => $over],
             'week' => ['events' => array_slice($wk, 0, 5), 'out' => $wkOut, 'in' => $wkIn, 'overdue' => $overdue],
-            'since' => $new, 'changes' => ['up' => $up, 'down' => $down, 'new_merchants' => $newMerch, 'big' => $big], 'projection' => $proj, 'lines' => $lines];
+            'since' => $new, 'changes' => ['up' => $up, 'down' => $down, 'new_merchants' => $newMerch, 'big' => $big], 'projection' => $proj, 'emergency' => $emer, 'lines' => $lines];
     }
     private static function m(int $c): string { return '$' . number_format($c / 100, abs($c) >= 100000 ? 0 : 2); }
 }

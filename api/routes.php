@@ -554,6 +554,13 @@ $r->get('/calendar', function () {
     $spent = array_sum(array_column($act, 'spent')); $earned = array_sum(array_column($act, 'income'));
     return ['month' => $month, 'today' => $today, 'events' => $ev, 'actual' => $act, 'projected' => $proj, 'min' => $min, 'summary' => ['income_expected' => $inc, 'bills_due' => $out, 'spent' => $spent, 'earned' => $earned, 'tight_days' => $tight, 'lowest' => $lowest, 'end_balance' => $proj ? $proj[array_key_last($proj)]['expected'] : null]];
 });
+/** Punto de partida del simulador «¿Puedo permitírmelo?»: efectivo hoy, flujo de 90 días y ritmo mensual. */
+$r->get('/afford/base', function () {
+    $u = uid(); $m = Reports::monthly($u, 7); array_pop($m); $n = max(1, count($m)); $inc = (int)round(array_sum(array_column($m, 'income')) / $n); $exp = (int)round(array_sum(array_column($m, 'expense')) / $n);
+    $f = forecastCompute($u, 90, 0, false); $sav = 0; foreach (Finance::balances($u) as $a) if (!$a['closed'] && $a['type'] === 'savings') $sav += $a['balance'];
+    return ['cash' => $f['start'], 'savings' => $sav, 'dates' => $f['dates'], 'expected' => $f['series']['expected'], 'cautious' => $f['series']['cautious'], 'avg_income' => $inc, 'avg_expense' => $exp, 'months' => $n,
+        'goals' => array_map(fn($g) => ['name' => $g['name'], 'target' => (int)$g['target'], 'current' => (int)$g['current'], 'monthly' => (int)$g['monthly']], all('SELECT name, target, current, monthly FROM goals WHERE user_id=? AND target>current ORDER BY target_date IS NULL, target_date LIMIT 5', [$u]))];
+});
 $r->get('/whatif/base', function () {
     $u = uid(); $m = Reports::monthly($u, 7); array_pop($m); $n = max(1, count($m)); $inc = (int)round(array_sum(array_column($m, 'income')) / $n); $exp = (int)round(array_sum(array_column($m, 'expense')) / $n);
     $nw = Finance::networth($u); $bal = array_filter(Finance::balances($u), fn($a) => !$a['closed']); $liq = 0; $inv = 0; $debts = [];
