@@ -216,7 +216,7 @@ class Reports {
             $sql = 'SELECT t.id tid, t.date, t.account_id, t.payee, t.memo, t.tags, COALESCE(s.category_id, t.category_id) cat, COALESCE(s.amount, t.amount) amount FROM transactions t LEFT JOIN splits s ON s.transaction_id=t.id WHERE t.user_id=? AND t.date>=? AND t.date<=?'; $p = [$uid, $f, $t];
             if (empty($c['include_transfers'])) $sql .= ' AND t.transfer_id IS NULL'; if (empty($c['include_excluded'])) $sql .= ' AND t.excluded=0';
             $ids = array_values(array_filter(array_map('intval', (array)($c['account_ids'] ?? [])))); if ($ids) $sql .= ' AND t.account_id IN (' . implode(',', $ids) . ')';
-            $q = trim((string)($c['text'] ?? '')); if ($q !== '') { $sql .= ' AND (t.payee LIKE ? OR t.memo LIKE ?)'; $p[] = "%$q%"; $p[] = "%$q%"; }
+            $terms = array_values(array_filter(array_map('trim', explode('|', (string)($c['text'] ?? ''))))); if ($terms) { $or = []; foreach ($terms as $q) { $or[] = '(t.payee LIKE ? OR t.memo LIKE ?)'; $p[] = "%$q%"; $p[] = "%$q%"; } $sql .= ' AND (' . implode(' OR ', $or) . ')'; }
             $catIds = array_map('intval', (array)($c['category_ids'] ?? [])); $tagsF = array_values(array_filter(array_map('trim', (array)($c['tags'] ?? []))));
             $min = isset($c['min']) && $c['min'] !== '' ? (int)$c['min'] : null; $max = isset($c['max']) && $c['max'] !== '' ? (int)$c['max'] : null;
             $rows = []; $tot = ['income' => 0, 'expense' => 0, 'count' => 0]; $tl = []; $detail = []; $pivot = [];

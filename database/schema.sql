@@ -213,3 +213,12 @@ CREATE TABLE IF NOT EXISTS saved_reports (
   config {TEXT} NOT NULL,
   created_at VARCHAR(25) NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS spend_watch (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  config {TEXT} NOT NULL,
+  color VARCHAR(9),
+  created_at VARCHAR(25) NOT NULL
+);

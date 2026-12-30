@@ -178,3 +178,6 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - Motor `Reports::run` (POST /reports/run): flujo (gastos/ingresos/ambos), agrupar por categoría/subcategoría/beneficiario/etiqueta/cuenta/mes/trimestre/año, filtros (cuentas, categorías, texto, etiquetas, monto mín/máx, transferencias, excluidas), comparación con el periodo anterior, matriz mensual y detalle de transacciones.
 - Informes estándar siempre disponibles: Gastos, Resumen de gastos, Ingresos, Resumen de ingresos, Ingresos y gastos, Patrimonio, Impuestos, Ahorros y Resumen mensual (instantánea).
 - Informes propios: constructor con todos los filtros, guardado (`saved_reports`), reapertura y eliminación.
+
+## Hito 13 — Seguimiento de gastos (watchlists) (completado)
+- Seguimientos por categorías, beneficiarios (`A|B`) y etiquetas: promedio mensual, año a la fecha, gastado este mes y proyectado; detalle con barras por mes, desglose y actividad. Los valores bursátiles pasan a la pestaña «Valores».
