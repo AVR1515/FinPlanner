@@ -11,6 +11,6 @@ try {
 } catch (ApiError $e) {
     jsonOut(['error' => $e->getMessage()], $e->status);
 } catch (Throwable $e) {
-    error_log($e);
+    error_log((string)$e);
     jsonOut(['error' => cfg('debug') ? $e->getMessage() . ' @' . basename($e->getFile()) . ':' . $e->getLine() : 'Error interno del servidor'], 500);
 }

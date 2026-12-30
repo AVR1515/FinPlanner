@@ -12,8 +12,9 @@ t('TOTP verifica el código actual', Totp::verify($s, $c) !== null);
 t('TOTP rechaza reutilización', Totp::verify($s, $c, intdiv(time(), 30) + 1) === null);
 t('TOTP rechaza código erróneo', Totp::verify($s, $c === '000000' ? '111111' : '000000') === null);
 
+function tpdo(string $db): PDO { return getenv('FP_TEST_MYSQL') ? new PDO(getenv('FP_TEST_MYSQL'), 'fp', 'fp') : new PDO('sqlite:' . $db); }
 $port = random_int(20000, 29999); $db = sys_get_temp_dir() . '/fp_test_' . getmypid() . '.sqlite'; @unlink($db);
-$proc = proc_open(['php', '-S', "127.0.0.1:$port", '-t', __DIR__ . '/../public', __DIR__ . '/../public/router.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, ['FP_SQLITE' => $db, 'FP_APP_KEY' => 'test-key', 'FP_SIMPLEFIN_DEV' => '1', 'PATH' => getenv('PATH')]);
+$proc = proc_open(['php', '-S', "127.0.0.1:$port", '-t', __DIR__ . '/../public', __DIR__ . '/../public/router.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, ['FP_SQLITE' => $db, 'FP_APP_KEY' => 'test-key', 'FP_SIMPLEFIN_DEV' => '1', 'PATH' => getenv('PATH')] + (getenv('FP_TEST_MYSQL') ? ['FP_DB_DRIVER' => 'mysql', 'FP_MYSQL_DSN' => getenv('FP_TEST_MYSQL'), 'FP_MYSQL_USER' => 'fp', 'FP_MYSQL_PASS' => 'fp'] : []));
 $mport = $port + 1; $mproc = proc_open(['php', '-S', "127.0.0.1:$mport", __DIR__ . '/mock_simplefin.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $mpipes);
 register_shutdown_function(function () use ($proc, $mproc, $db) { proc_terminate($proc); proc_terminate($mproc); @unlink($db); });
 for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $port)) break; usleep(100000); }
@@ -129,9 +130,9 @@ t('rendimiento vs. índice: interpreta el CSV histórico de Stooq', Quotes::pars
 [$rc1] = call('POST', '/ai/receipt', ['mime' => 'application/pdf', 'image' => 'AAAA']); [$rc2] = call('POST', '/ai/receipt', ['mime' => 'image/jpeg', 'image' => base64_encode(str_repeat('x', 500))]);
 t('recibos IA: rechaza formatos no admitidos y exige la IA activada', $rc1 === 400 && $rc2 === 400);
 [, $ss] = call('GET', '/sync/status'); [, $sa] = call('POST', '/sync/all', ['auto' => 1]); t('sincronización: estado y actualizar todo sin conexiones', $ss['connections'] === 0 && $sa['connections'] === 0 && $sa['errors'] === []);
-(new PDO('sqlite:' . $db))->exec("INSERT INTO bank_connections (user_id, provider, access_enc, status, created_at) VALUES (1, 'simplefin', 'zzzz', 'active', '2026-01-01')"); [, $sb2] = call('POST', '/sync/all', ['auto' => 0]);
+(tpdo($db))->exec("INSERT INTO bank_connections (user_id, provider, access_enc, status, created_at) VALUES (1, 'simplefin', 'zzzz', 'active', '2026-01-01')"); [, $sb2] = call('POST', '/sync/all', ['auto' => 0]);
 t('sincronización: un error de conexión se informa sin romper el resto', $sb2['connections'] === 1 && $sb2['synced'] === 0 && count($sb2['errors']) === 1, json_encode($sb2['errors']));
-(new PDO('sqlite:' . $db))->exec('DELETE FROM bank_connections');
+(tpdo($db))->exec('DELETE FROM bank_connections');
 for (usleep(300000), $i = 0; $i < 20 && !@fsockopen('127.0.0.1', $mport); $i++) usleep(100000);
 [$bad] = call('POST', '/connections/simplefin', ['token' => base64_encode('http://10.0.0.5/claim/x')]); t('SimpleFIN: rechaza tokens que no apuntan a simplefin.org', $bad === 400);
 [, $mb] = call('POST', '/accounts', ['name' => 'Mock Bank Checking', 'type' => 'checking']); $day2 = date('Y-m-d', strtotime('-3 days')); call('POST', '/transactions', ['account_id' => $mb['id'], 'date' => $day2, 'amount' => -5000, 'payee' => 'Store', 'no_rules' => 1]);
@@ -143,7 +144,7 @@ t('SimpleFIN: la conexión queda pendiente y sugiere vincular con la cuenta exis
 t('SimpleFIN: enlaza el movimiento repetido, importa el nuevo y ajusta el saldo', $res['transactions_new'] === 1 && $res['transactions_linked'] === 1 && $res['accounts_new'] === 0 && $mbal === 12345 && !in_array('Mock Bank Savings', $names), json_encode([$res, $mbal]));
 [, $res2] = call('POST', '/connections/' . $pv['id'] . '/links', ['links' => [['sf_id' => 'A1', 'action' => 'link', 'account_id' => $mb['id']], ['sf_id' => 'A2', 'action' => 'ignore']]]); [, $lst1] = call('GET', '/connections');
 t('SimpleFIN: volver a sincronizar no duplica y la conexión queda activa con etiqueta', $res2['transactions_new'] === 0 && $lst1[0]['status'] === 'active' && $lst1[0]['label'] === 'Mock Bank' && $lst1[0]['accounts'] === 1, json_encode($lst1[0]));
-(new PDO('sqlite:' . $db))->exec('DELETE FROM bank_connections');
+(tpdo($db))->exec('DELETE FROM bank_connections');
 [, $al0] = call('GET', '/alerts'); [, $pf] = call('GET', '/alerts/prefs'); t('alertas: devuelven key, level y link; prefs con valores por defecto', is_array($al0) && ($al0 === [] || isset($al0[0]['key'], $al0[0]['link'])) && $pf['thresholds'] === [80, 100] && $pf['bills_days'] === 3, json_encode($pf));
 [, $cat] = call('POST', '/categories', ['name' => 'AlertaTest', 'kind' => 'expense']); [, $bm] = call('GET', '/budget?month=' . date('Y-m')); call('PUT', '/budget', ['category_id' => $cat['id'], 'month' => date('Y-m'), 'amount' => 10000]);
 [, $ab] = call('POST', '/accounts', ['name' => 'Alert Acct', 'type' => 'checking']); call('POST', '/transactions', ['account_id' => $ab['id'], 'date' => date('Y-m-d'), 'amount' => -8500, 'payee' => 'Gasto alerta', 'category_id' => $cat['id'], 'no_rules' => 1]);
@@ -155,6 +156,26 @@ call('POST', '/alerts/dismiss', ['key' => $m2[0]['key']]); [, $al3] = call('GET'
 call('POST', '/alerts/restore'); call('PUT', '/alerts/prefs', ['thresholds' => [50], 'pace' => 0, 'low_balance' => 0, 'big_charge' => 0, 'bills_days' => 0, 'uncategorized' => 0, 'email' => 0]); [, $al4] = call('GET', '/alerts'); [, $pf2] = call('GET', '/alerts/prefs');
 t('alertas: las preferencias cambian lo que se avisa', $pf2['thresholds'] === [50] && count(array_filter($al4, fn($x) => $x['kind'] !== 'budget')) === 0, json_encode($pf2));
 call('PUT', '/alerts/prefs', ['thresholds' => [80, 100], 'pace' => 1, 'low_balance' => 500, 'big_charge' => 500, 'bills_days' => 3, 'uncategorized' => 1, 'email' => 0]);
+// ---- Integración entre áreas: un movimiento debe reflejarse en cuentas, plan, patrimonio, informes y dashboard ----
+[, $ia] = call('POST', '/accounts', ['name' => 'Integ A', 'type' => 'checking']); [, $ib] = call('POST', '/accounts', ['name' => 'Integ B', 'type' => 'savings']);
+[, $ic] = call('POST', '/categories', ['name' => 'IntegCat', 'kind' => 'expense']); $mo = date('Y-m');
+call('PUT', '/budget', ['category_id' => $ic['id'], 'month' => $mo, 'amount' => 20000]);
+$bal = fn($id) => (function () use ($id) { [, $bs] = call('GET', '/bootstrap'); foreach ($bs['accounts'] as $a) if ($a['id'] == $id) return $a['balance']; return null; })();
+[, $nw0] = call('GET', '/networth'); [, $rp0] = call('GET', '/reports/monthly'); $b0 = $bal($ia['id']);
+[, $itx] = call('POST', '/transactions', ['account_id' => $ia['id'], 'date' => date('Y-m-d'), 'amount' => -5000, 'payee' => 'Integración Uno', 'category_id' => $ic['id'], 'no_rules' => 1]);
+[, $nw1] = call('GET', '/networth'); [, $bud] = call('GET', '/budget?month=' . $mo); $row = null; foreach (($bud['categories'] ?? $bud['rows'] ?? []) as $c) if (($c['id'] ?? $c['category_id'] ?? 0) == $ic['id']) $row = $c;
+t('integración: el gasto baja el saldo de la cuenta', $bal($ia['id']) === $b0 - 5000, (string)$bal($ia['id']));
+t('integración: el gasto baja el patrimonio en lo mismo', $nw1['current']['net'] === $nw0['current']['net'] - 5000, ($nw1['current']['net'] - $nw0['current']['net']) . '');
+t('integración: el plan de gastos refleja lo gastado en la categoría', $row && (int)$row['spent'] === 5000, json_encode($row));
+[, $dsh] = call('GET', '/dashboard'); t('integración: aparece en Transacciones recientes del dashboard', in_array('Integración Uno', array_column($dsh['recent'], 'payee'), true));
+[, $tr] = call('POST', '/transactions', ['account_id' => $ia['id'], 'date' => date('Y-m-d'), 'amount' => -3000, 'payee' => 'Traspaso', 'transfer_account_id' => $ib['id'], 'no_rules' => 1]); [, $nw2] = call('GET', '/networth');
+t('integración: un traspaso mueve el dinero pero no cambia el patrimonio', $nw2['current']['net'] === $nw1['current']['net'] && $bal($ib['id']) === 3000, $nw2['current']['net'] . ' / ' . $bal($ib['id']));
+[, $bud2] = call('GET', '/budget?month=' . $mo); $row2 = null; foreach (($bud2['categories'] ?? $bud2['rows'] ?? []) as $c) if (($c['id'] ?? $c['category_id'] ?? 0) == $ic['id']) $row2 = $c; t('integración: el traspaso no cuenta como gasto del plan', $row2 && (int)$row2['spent'] === 5000);
+call('DELETE', '/transactions/' . $tr['id']); t('integración: borrar un traspaso revierte ambas cuentas', $bal($ib['id']) === 0 && $bal($ia['id']) === $b0 - 5000, $bal($ib['id']) . '/' . $bal($ia['id']));
+call('DELETE', '/transactions/' . $itx['id']); [, $nw3] = call('GET', '/networth'); t('integración: borrar el gasto restaura saldo y patrimonio', $bal($ia['id']) === $b0 && $nw3['current']['net'] === $nw0['current']['net']);
+
+[$cpw, ] = call('POST', '/auth/password', ['current' => 'password123', 'new' => 'otraClave456']); [$still] = call('GET', '/bootstrap'); t('cambiar contraseña mantiene abierta la sesión actual', $cpw === 200 && $still === 200, "$cpw/$still");
+[$cpw2] = call('POST', '/auth/password', ['current' => 'password123', 'new' => 'otraClave789']); t('la contraseña anterior ya no sirve', $cpw2 === 400, (string)$cpw2); call('POST', '/auth/password', ['current' => 'otraClave456', 'new' => 'password123']);
 [, $oa] = call('POST', '/accounts', ['name' => 'Offline Acct', 'type' => 'checking']); $ob = ['account_id' => $oa['id'], 'date' => date('Y-m-d'), 'amount' => -1234, 'payee' => 'Capturada offline', 'client_id' => 'abc-123', 'no_rules' => 1];
 [, $o1] = call('POST', '/transactions', $ob); [, $o2] = call('POST', '/transactions', $ob); [, $oc] = call('GET', '/transactions?q=' . urlencode('Capturada offline'));
 t('sin conexión: reenviar con el mismo client_id no duplica la transacción', $o1['id'] === $o2['id'] && !empty($o2['duplicate']) && count($oc['rows']) === 1, json_encode([$o1, $o2, count($oc['rows'])]));
@@ -294,5 +315,6 @@ call('POST', '/auth/logout'); $jar = []; [, $me] = call('GET', '/auth/me'); $csr
 [$code, $ok] = call('POST', '/auth/2fa', ['code' => $en['recovery_codes'][0]]); $csrf = $ok['csrf'] ?? $csrf; t('código de recuperación permite entrar', $code === 200);
 call('POST', '/auth/logout'); $jar = []; [, $me] = call('GET', '/auth/me'); $csrf = $me['csrf']; call('POST', '/auth/login', ['email' => 't@example.com', 'password' => 'password123']);
 [$code] = call('POST', '/auth/2fa', ['code' => $en['recovery_codes'][0]]); t('código de recuperación no se reutiliza', $code === 401);
+
 
 echo "\n$pass correctas, $fail fallidas\n"; exit($fail ? 1 : 0);

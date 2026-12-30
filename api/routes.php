@@ -82,7 +82,7 @@ $r->post('/auth/password', function () {
     $u = one('SELECT * FROM users WHERE id=?', [actorId()]);
     if (!password_verify((string)inp('current'), $u['password_hash'])) throw new ApiError('Contraseña actual incorrecta');
     if (strlen((string)inp('new')) < 8) throw new ApiError('La nueva contraseña debe tener al menos 8 caracteres');
-    q('UPDATE users SET password_hash=? WHERE id=?', [password_hash((string)inp('new'), PASSWORD_DEFAULT), $u['id']]); return ['ok' => true];
+    q('UPDATE users SET password_hash=?, session_epoch=session_epoch+1 WHERE id=?', [password_hash((string)inp('new'), PASSWORD_DEFAULT), $u['id']]); $_SESSION['epoch'] = (int)val('SELECT session_epoch FROM users WHERE id=?', [$u['id']]); return ['ok' => true, 'signed_out_others' => true];
 });
 $r->put('/settings', function () {
     $u = actorId(); $cur = json_decode(val('SELECT settings FROM users WHERE id=?', [$u]) ?: '{}', true) ?: [];

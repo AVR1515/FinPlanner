@@ -321,3 +321,10 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 ## Hito 43 — Dashboard como panorama + panel de decisiones
 - Dashboard reducido a lo esencial y ordenado por prioridad: Patrimonio, Transacciones recientes, Cifras del mes, Plan de gastos, Principales categorías, Facturas e ingresos, Inversiones, Salud financiera. Sigue siendo personalizable (orden, ocultar, diseños listos, modo enfoque).
 - Lo que sirve para decidir salió a Planificación → Panorama (nueva pestaña inicial): resumen del día, flujo de efectivo proyectado, fondo de emergencia, qué cambió y accesos a simulador de compras, deudas, crédito y análisis.
+
+## Hito 44 — Auditoría de publicación
+- Recorrido automático de 60 rutas (escritorio y móvil, con datos y con cuenta vacía), 177 clics en botones: sin errores de consola, sin textos «undefined/NaN», sin desbordes.
+- Pruebas completas también contra MariaDB (148/148 en SQLite y en MySQL). Corregido un error que impedía cargar los datos de ejemplo en MySQL.
+- Pruebas de integración entre áreas (gasto → saldo, patrimonio, plan y dashboard; traspasos; borrado que revierte).
+- Corregidos: enlace roto del flujo proyectado, ícono faltante, error al registrar excepciones en modo depuración.
+- Cambiar la contraseña cierra las demás sesiones; nueva herramienta `api/tools/reset-password.php`; guía `docs/DEPLOY.md`.
