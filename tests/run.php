@@ -209,6 +209,40 @@ $e2 = $asUser(function () { call('POST', '/auth/login', ['email' => 'beto@exampl
 t('hogar: cambiar el rol a visor surte efecto de inmediato', $e2[0] === 'viewer' && $e2[1] === 403, json_encode($e2));
 call('DELETE', '/household/members/' . $ed['id']); [$cl] = $asUser(fn() => call('POST', '/auth/login', ['email' => 'beto@example.com', 'password' => 'password123'])); t('hogar: quitar a un miembro le cierra el acceso', $cl === 401 || $cl === 400, (string)$cl);
 foreach ($hh['members'] as $mm) if ($mm['id'] !== $ed['id']) call('DELETE', '/household/members/' . $mm['id']);
+// --- Capa 3: cuentas privadas y gastos compartidos ---
+[, $ia] = call('POST', '/household/invites', ['role' => 'editor', 'label' => 'Ana']);
+[, $privA] = call('POST', '/accounts', ['name' => 'Cuenta del admin', 'type' => 'checking', 'opening_balance' => 111100]); call('PUT', '/accounts/' . $privA['id'], ['private' => true]);
+call('POST', '/transactions', ['account_id' => $privA['id'], 'date' => date('Y-m-d'), 'amount' => -7777, 'payee' => 'SECRETO-ADMIN']);
+$ana = $asUser(function () use ($ia, $privA) {
+    call('POST', '/auth/register', ['invite' => $ia['token'], 'name' => 'Ana', 'email' => 'ana2@example.com', 'password' => 'password123']); [, $me] = call('GET', '/auth/me'); $GLOBALS['csrf'] = $me['csrf'];
+    [, $bo] = call('GET', '/bootstrap'); $names = array_column($bo['accounts'], 'name'); $nw0 = $bo['networth']['net'];
+    [, $mine] = call('POST', '/accounts', ['name' => 'Cuenta de Ana', 'type' => 'savings', 'opening_balance' => 55500, 'private' => true]); call('POST', '/transactions', ['account_id' => $mine['id'], 'date' => date('Y-m-d'), 'amount' => -1234, 'payee' => 'SECRETO-ANA']);
+    [, $txs] = call('GET', '/transactions?q=SECRETO'); $seen = json_encode($txs); [$cw] = call('POST', '/transactions', ['account_id' => $privA['id'], 'date' => date('Y-m-d'), 'amount' => -1, 'payee' => 'intruso']); [$cu] = call('PUT', '/accounts/' . $privA['id'], ['name' => 'robada']); [$cd] = call('DELETE', '/accounts/' . $privA['id']);
+    [, $bo2] = call('GET', '/bootstrap'); [, $rep] = call('GET', '/reports/monthly'); [, $an] = call('GET', '/auth/me');
+    return [in_array('Cuenta del admin', $names, true), in_array('Cuenta de Ana', array_column($bo2['accounts'], 'name'), true), str_contains($seen, 'SECRETO-ADMIN'), str_contains($seen, 'SECRETO-ANA'), $cw, $cu, $cd, $nw0, $bo2['networth']['net'], $mine['id']];
+});
+t('privadas: una cuenta privada del admin no la ve el editor (ni sus transacciones) y no puede tocarla', !$ana[0] && !$ana[2] && in_array($ana[4], [400, 404]) && in_array($ana[5], [404]) && in_array($ana[6], [404]), json_encode($ana));
+t('privadas: el editor ve su propia cuenta privada y su patrimonio la incluye', $ana[1] && $ana[3] && $ana[8] === $ana[7] + 55500 - 1234, json_encode($ana));
+[, $bo] = call('GET', '/bootstrap'); $adminSees = array_column($bo['accounts'], 'name'); [, $tx2] = call('GET', '/transactions?q=SECRETO'); 
+t('privadas: el admin no ve la cuenta privada de Ana, pero sí la suya', !in_array('Cuenta de Ana', $adminSees, true) && in_array('Cuenta del admin', $adminSees, true) && !str_contains(json_encode($tx2), 'SECRETO-ANA') && str_contains(json_encode($tx2), 'SECRETO-ADMIN'));
+[, $sh9] = call('POST', '/share', ['sections' => ['accounts' => 1, 'networth' => 1]]); [, $pb9] = $pub($sh9['token']); t('privadas: el enlace público nunca muestra cuentas privadas', !str_contains(json_encode($pb9), 'Cuenta del admin') && !str_contains(json_encode($pb9), 'Cuenta de Ana'), json_encode($pb9['sections']['accounts'] ?? []));
+call('DELETE', '/share/' . $sh9['id']);
+// Gastos compartidos
+[, $sp0] = call('GET', '/splits'); $adm = $sp0['me']; $anaId = array_values(array_filter($sp0['people'], fn($p) => $p['name'] === 'Ana'))[0]['id'];
+t('gastos compartidos: el hogar tiene dos personas', count($sp0['people']) === 2 && $sp0['expenses'] === []);
+[, $e1] = call('POST', '/splits', ['description' => 'Supermercado', 'amount' => 10001, 'paid_by' => $adm, 'mode' => 'equal', 'split' => [$adm => 1, $anaId => 1]]);
+[, $e2] = call('POST', '/splits', ['description' => 'Luz', 'amount' => 6000, 'paid_by' => $anaId, 'mode' => 'percent', 'split' => [$adm => 25, $anaId => 75]]);
+[$cbad] = call('POST', '/splits', ['description' => 'Mal', 'amount' => 1000, 'paid_by' => $adm, 'mode' => 'amounts', 'split' => [$adm => 400, $anaId => 400]]);
+[, $sp1] = call('GET', '/splits'); $bn = array_column($sp1['balances'], 'net', 'id');
+t('gastos compartidos: repartos igual/porcentaje suman exacto y el saldo cuadra', $cbad === 400 && $bn[$adm] === 10001 - 5001 - 1500 && $bn[$anaId] === 6000 - 4500 - 5000 && array_sum($bn) === 0, json_encode($bn));
+t('gastos compartidos: sugiere un solo pago de quien debe a quien le deben', count($sp1['suggestions']) === 1 && $sp1['suggestions'][0]['from'] === $anaId && $sp1['suggestions'][0]['amount'] === 3500, json_encode($sp1['suggestions']));
+call('POST', '/splits/settle', ['from' => $anaId, 'to' => $adm, 'amount' => 3500]); [, $sp2] = call('GET', '/splits');
+t('gastos compartidos: liquidar deja todo en cero', array_sum(array_map('abs', array_column($sp2['balances'], 'net'))) === 0 && $sp2['suggestions'] === [], json_encode($sp2['balances']));
+$anaSp = $asUser(function () { call('POST', '/auth/login', ['email' => 'ana2@example.com', 'password' => 'password123']); [, $me] = call('GET', '/auth/me'); $GLOBALS['csrf'] = $me['csrf']; [$c, $s] = call('GET', '/splits'); return [$c, count($s['expenses'] ?? [])]; });
+t('gastos compartidos: el otro miembro ve los mismos gastos', $anaSp === [200, 2], json_encode($anaSp));
+call('DELETE', '/splits/' . $e1['id']); call('DELETE', '/splits/' . $e2['id']);
+[, $hh2] = call('GET', '/household'); foreach ($hh2['members'] as $mm) call('DELETE', '/household/members/' . $mm['id']);
+[, $bo] = call('GET', '/bootstrap'); t('privadas: al quitar a un miembro, sus cuentas privadas pasan al administrador', in_array('Cuenta de Ana', array_column($bo['accounts'], 'name'), true));
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);

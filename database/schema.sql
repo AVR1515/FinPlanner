@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   connection_id INTEGER,
   last_synced VARCHAR(25),
   notes {TEXT},
+  private_for INTEGER,
   created_at VARCHAR(25) NOT NULL
 );
 CREATE INDEX idx_accounts_user ON accounts(user_id);
@@ -346,3 +347,30 @@ CREATE TABLE IF NOT EXISTS household_invites (
   created_at VARCHAR(25) NOT NULL
 );
 CREATE INDEX idx_hhi_hash ON household_invites(token_hash);
+
+CREATE TABLE IF NOT EXISTS split_expenses (
+  id {PK},
+  owner_id INTEGER NOT NULL,
+  date VARCHAR(10) NOT NULL,
+  description VARCHAR(200) NOT NULL,
+  amount BIGINT NOT NULL,
+  paid_by INTEGER NOT NULL,
+  shares {TEXT} NOT NULL,
+  category VARCHAR(80),
+  note {TEXT},
+  created_by INTEGER NOT NULL,
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE INDEX idx_split_owner ON split_expenses(owner_id, date);
+CREATE TABLE IF NOT EXISTS split_settlements (
+  id {PK},
+  owner_id INTEGER NOT NULL,
+  date VARCHAR(10) NOT NULL,
+  from_user INTEGER NOT NULL,
+  to_user INTEGER NOT NULL,
+  amount BIGINT NOT NULL,
+  note VARCHAR(200),
+  created_by INTEGER NOT NULL,
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE INDEX idx_settle_owner ON split_settlements(owner_id, date);

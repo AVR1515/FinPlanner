@@ -11,7 +11,7 @@ import { loadAlerts, announce, openAlerts, openAlertPrefs } from './alerts-ui.js
 const NAV = [
   ['dashboard', 'Dashboard', 'layout-dashboard'], ['transactions', 'Transacciones', 'arrow-left-right'], ['accounts', 'Cuentas', 'landmark'], ['networth', 'Patrimonio', 'trending-up'],
   ['budget', 'Plan de gastos', 'piggy-bank'], ['goals', 'Metas', 'target'], ['bills', 'Facturas e ingresos', 'calendar-clock'], ['planning', 'Planificación', 'calculator'],
-  ['investments', 'Inversiones', 'candlestick-chart'], ['watchlist', 'Lista de seguimiento', 'eye'], ['spending', 'Gastos', 'circle-dollar-sign'], ['health', 'Salud financiera', 'heart-pulse'], ['ai', 'Asistente IA', 'sparkles'], ['analysis', 'Análisis', 'activity'], ['reports', 'Informes', 'bar-chart-3'], ['settings', 'Ajustes', 'settings'],
+  ['investments', 'Inversiones', 'candlestick-chart'], ['watchlist', 'Lista de seguimiento', 'eye'], ['spending', 'Gastos', 'circle-dollar-sign'], ['splits', 'Gastos compartidos', 'users'], ['health', 'Salud financiera', 'heart-pulse'], ['ai', 'Asistente IA', 'sparkles'], ['analysis', 'Análisis', 'activity'], ['reports', 'Informes', 'bar-chart-3'], ['settings', 'Ajustes', 'settings'],
 ];
 const GROUPS = { dashboard: 'General', budget: 'Planificar', investments: 'Invertir', spending: 'Analizar' };
 const views = {};
@@ -104,7 +104,7 @@ function renderShell() {
     b.disabled = false; b.classList.remove('spinning');
   };
   $('#refresh').onclick = () => doSync(false);
-  get('/sync/status').then((s) => { $('#refresh').title = `Actualizar cuentas conectadas · última: ${ago(s.last_sync)}`; if (s.connections) doSync(true); }).catch(() => {});
+  if (!state.household || state.household.role === 'admin') get('/sync/status').then((s) => { $('#refresh').title = `Actualizar cuentas conectadas · última: ${ago(s.last_sync)}`; if (s.connections) doSync(true); }).catch(() => {});
   $('#gsearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') location.hash = '#/transactions?q=' + encodeURIComponent(e.target.value); });
   const setIcon = () => { $('#theme').innerHTML = icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon'); }; setIcon();
   $('#theme').onclick = async () => {

@@ -177,10 +177,12 @@ class Finance {
     /** Serie para gráficas: lo reconstruido hasta la primera captura guardada, y las capturas después. */
     public static function networthSeries(int $uid): array {
         $snaps = all('SELECT date, assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$uid]); $built = self::networthHistory($uid);
+        if (hiddenAccounts()) return $built;
         if (!$snaps) return $built; $first = $snaps[0]['date'];
         return array_merge(array_values(array_filter($built, fn($b) => $b['date'] < $first)), $snaps);
     }
     public static function snapshot(int $uid): void {
+        if (hiddenAccounts()) return;
         $n = self::networth($uid); $d = gmdate('Y-m-d');
         q('DELETE FROM networth_snapshots WHERE user_id=? AND date=?', [$uid, $d]);
         insert('networth_snapshots', ['user_id' => $uid, 'date' => $d, 'assets' => $n['assets'], 'liabilities' => $n['liabilities']]);

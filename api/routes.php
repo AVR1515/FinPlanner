@@ -152,12 +152,14 @@ $r->get('/accounts/insights', function () {
 });
 $r->post('/accounts', function () {
     $u = uid(); $b = body(); if (trim((string)($b['name'] ?? '')) === '') throw new ApiError('Nombre requerido');
-    $id = insert('accounts', ['user_id' => $u, 'name' => trim($b['name']), 'type' => $b['type'] ?? 'checking', 'institution' => $b['institution'] ?? null, 'currency' => $b['currency'] ?? 'USD', 'opening_balance' => (int)($b['opening_balance'] ?? 0), 'credit_limit' => (int)($b['credit_limit'] ?? 0), 'apr' => (int)($b['apr'] ?? 0), 'due_day' => (int)($b['due_day'] ?? 0), 'notes' => $b['notes'] ?? null, 'created_at' => now()]);
+    $id = insert('accounts', ['user_id' => $u, 'name' => trim($b['name']), 'type' => $b['type'] ?? 'checking', 'institution' => $b['institution'] ?? null, 'currency' => $b['currency'] ?? 'USD', 'opening_balance' => (int)($b['opening_balance'] ?? 0), 'credit_limit' => (int)($b['credit_limit'] ?? 0), 'apr' => (int)($b['apr'] ?? 0), 'due_day' => (int)($b['due_day'] ?? 0), 'notes' => $b['notes'] ?? null, 'created_at' => now(), 'private_for' => !empty($b['private']) ? actorId() : null]);
     Finance::snapshot($u); return ['id' => $id];
 });
 $r->put('/accounts/{id}', function ($p) use ($acctFields) {
     $u = uid(); $b = body(); if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$p['id'], $u])) throw new ApiError('No encontrada', 404);
     $d = array_intersect_key($b, array_flip(array_merge($acctFields, ['opening_balance', 'sort'])));
+    if (array_key_exists('private', $b)) { $a = actorId(); $cur = one('SELECT private_for FROM accounts WHERE id=?', [$p['id']]); $mine = $cur && (int)$cur['private_for'] === $a;
+        if ($b['private'] && !$cur['private_for'] && household($a)['role'] === 'admin') $d['private_for'] = $a; elseif (!$b['private'] && $mine) $d['private_for'] = null; elseif ($b['private'] != (bool)$cur['private_for']) throw new ApiError('Solo quien creó una cuenta privada puede cambiar su visibilidad'); }
     if ($d) q('UPDATE accounts SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($d))) . ' WHERE id=?', [...array_values($d), $p['id']]);
     // Set current balance directly (adjusts opening balance)
     if (isset($b['set_balance'])) { $sum = (int)val('SELECT COALESCE(SUM(amount),0) FROM transactions WHERE account_id=?', [$p['id']]); $hold = Finance::holdingsValueByAccount($u)[(int)$p['id']] ?? 0; q('UPDATE accounts SET opening_balance=? WHERE id=?', [(int)$b['set_balance'] - $sum - $hold, $p['id']]); }
@@ -749,6 +751,55 @@ $r->post('/reconcile/{id}', function ($p) {
 });
 
 // ---------- Health score, spending analysis, alerts, review ----------
+// ---------- Gastos compartidos y liquidación entre personas del hogar ----------
+function splitPeople(int $owner): array {
+    $o = one('SELECT id, name FROM users WHERE id=?', [$owner]); $out = [['id' => (int)$o['id'], 'name' => $o['name']]];
+    foreach (all('SELECT u.id, u.name FROM household_members m JOIN users u ON u.id=m.user_id WHERE m.owner_id=? ORDER BY m.id', [$owner]) as $m) $out[] = ['id' => (int)$m['id'], 'name' => $m['name']]; return $out;
+}
+/** Reparte `amount` según el modo: equal (partes iguales), amounts (centavos exactos) o percent (porcentajes que suman 100). Devuelve [id => centavos] sumando exactamente `amount`. */
+function splitShares(int $amount, string $mode, array $in, array $people): array {
+    $ids = array_column($people, 'id'); $in = array_filter($in, fn($v, $k) => in_array((int)$k, $ids, true), ARRAY_FILTER_USE_BOTH); if (!$in) throw new ApiError('Elige con quién se reparte');
+    $out = [];
+    if ($mode === 'equal') { $keys = array_map('intval', array_keys($in)); $n = count($keys); $base = intdiv($amount, $n); $rem = $amount - $base * $n; foreach ($keys as $i => $k) $out[$k] = $base + ($i < $rem ? 1 : 0); }
+    elseif ($mode === 'percent') { $sum = array_sum(array_map('floatval', $in)); if (abs($sum - 100) > 0.01) throw new ApiError('Los porcentajes deben sumar 100%'); $acc = 0; $last = array_key_last($in); foreach ($in as $k => $pc) { $v = $k === $last ? $amount - $acc : (int)round($amount * (float)$pc / 100); $out[(int)$k] = $v; $acc += $v; } }
+    elseif ($mode === 'amounts') { foreach ($in as $k => $v) $out[(int)$k] = (int)$v; if (array_sum($out) !== $amount) throw new ApiError('Los montos deben sumar exactamente el total del gasto'); }
+    else throw new ApiError('Modo de reparto inválido');
+    foreach ($out as $v) if ($v < 0) throw new ApiError('Montos inválidos'); return $out;
+}
+function splitState(int $owner): array {
+    $people = splitPeople($owner); $names = array_column($people, 'name', 'id'); $nm = fn($id) => $names[$id] ?? 'Ex-miembro';
+    $ex = all('SELECT * FROM split_expenses WHERE owner_id=? ORDER BY date DESC, id DESC', [$owner]); $st = all('SELECT * FROM split_settlements WHERE owner_id=? ORDER BY date DESC, id DESC', [$owner]);
+    $net = []; $paid = []; $owes = [];
+    foreach ($ex as &$e) { $e['shares'] = json_decode($e['shares'], true) ?: []; $amt = (int)$e['amount']; $pb = (int)$e['paid_by'];
+        $net[$pb] = ($net[$pb] ?? 0) + $amt; $paid[$pb] = ($paid[$pb] ?? 0) + $amt;
+        foreach ($e['shares'] as $uid2 => $sh) { $net[(int)$uid2] = ($net[(int)$uid2] ?? 0) - (int)$sh; $owes[(int)$uid2] = ($owes[(int)$uid2] ?? 0) + (int)$sh; } } unset($e);
+    foreach ($st as $s) { $net[(int)$s['from_user']] = ($net[(int)$s['from_user']] ?? 0) + (int)$s['amount']; $net[(int)$s['to_user']] = ($net[(int)$s['to_user']] ?? 0) - (int)$s['amount']; }
+    $bal = array_map(fn($p) => ['id' => $p['id'], 'name' => $p['name'], 'net' => (int)($net[$p['id']] ?? 0), 'paid' => (int)($paid[$p['id']] ?? 0), 'share' => (int)($owes[$p['id']] ?? 0)], $people);
+    foreach ($net as $id => $v) if (!isset($names[$id]) && $v) $bal[] = ['id' => $id, 'name' => 'Ex-miembro', 'net' => $v, 'paid' => (int)($paid[$id] ?? 0), 'share' => (int)($owes[$id] ?? 0)];
+    // Quién le paga a quién con el menor número de pagos
+    $cr = []; $de = []; foreach ($bal as $b) { if ($b['net'] > 0) $cr[$b['id']] = $b['net']; elseif ($b['net'] < 0) $de[$b['id']] = -$b['net']; } arsort($cr); arsort($de); $sug = [];
+    while ($cr && $de) { $c = array_key_first($cr); $d = array_key_first($de); $a = min($cr[$c], $de[$d]); $sug[] = ['from' => $d, 'from_name' => $nm($d), 'to' => $c, 'to_name' => $nm($c), 'amount' => $a]; $cr[$c] -= $a; $de[$d] -= $a; if (!$cr[$c]) unset($cr[$c]); if (!$de[$d]) unset($de[$d]); arsort($cr); arsort($de); }
+    $months = []; foreach ($ex as $e) { $mo = substr($e['date'], 0, 7); $months[$mo] = ($months[$mo] ?? 0) + (int)$e['amount']; } ksort($months);
+    return ['people' => $people, 'balances' => $bal, 'suggestions' => $sug, 'expenses' => array_map(fn($e) => ['id' => (int)$e['id'], 'date' => $e['date'], 'description' => $e['description'], 'amount' => (int)$e['amount'], 'paid_by' => (int)$e['paid_by'], 'paid_name' => $nm((int)$e['paid_by']), 'shares' => $e['shares'], 'category' => $e['category'], 'note' => $e['note'], 'created_by' => (int)$e['created_by']], array_slice($ex, 0, 300)),
+        'settlements' => array_map(fn($s) => ['id' => (int)$s['id'], 'date' => $s['date'], 'from' => (int)$s['from_user'], 'from_name' => $nm((int)$s['from_user']), 'to' => (int)$s['to_user'], 'to_name' => $nm((int)$s['to_user']), 'amount' => (int)$s['amount'], 'note' => $s['note']], array_slice($st, 0, 100)),
+        'monthly' => array_map(fn($m, $v) => ['month' => $m, 'total' => $v], array_keys($months), $months), 'me' => actorId(), 'total' => array_sum(array_column($ex, 'amount'))];
+}
+$r->get('/splits', fn() => splitState(uid()));
+function splitInput(int $owner, array $people): array {
+    $amount = (int)inp('amount'); if ($amount <= 0) throw new ApiError('El monto debe ser mayor que 0'); $desc = trim((string)inp('description')); if ($desc === '') throw new ApiError('Escribe una descripción');
+    $date = (string)inp('date') ?: date('Y-m-d'); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) throw new ApiError('Fecha inválida');
+    $pb = (int)inp('paid_by'); if (!in_array($pb, array_column($people, 'id'), true)) throw new ApiError('Elige quién pagó');
+    return ['date' => $date, 'description' => mb_substr($desc, 0, 200), 'amount' => $amount, 'paid_by' => $pb, 'shares' => json_encode(splitShares($amount, (string)inp('mode', 'equal'), (array)inp('split', []), $people)), 'category' => mb_substr(trim((string)inp('category')), 0, 80) ?: null, 'note' => trim((string)inp('note')) ?: null];
+}
+$r->post('/splits', function () { $o = uid(); $d = splitInput($o, splitPeople($o)); $id = insert('split_expenses', $d + ['owner_id' => $o, 'created_by' => actorId(), 'created_at' => now()]); return ['id' => $id]; });
+$r->put('/splits/{id}', function ($p) { $o = uid(); if (!one('SELECT id FROM split_expenses WHERE id=? AND owner_id=?', [(int)$p['id'], $o])) throw new ApiError('Gasto no encontrado', 404); $d = splitInput($o, splitPeople($o));
+    q('UPDATE split_expenses SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($d))) . ' WHERE id=?', [...array_values($d), (int)$p['id']]); return ['ok' => true]; });
+$r->delete('/splits/{id}', function ($p) { q('DELETE FROM split_expenses WHERE id=? AND owner_id=?', [(int)$p['id'], uid()]); return ['ok' => true]; });
+$r->post('/splits/settle', function () { $o = uid(); $people = array_column(splitPeople($o), 'id'); $f = (int)inp('from'); $t = (int)inp('to'); $a = (int)inp('amount'); $date = (string)inp('date') ?: date('Y-m-d');
+    if (!in_array($f, $people, true) || !in_array($t, $people, true) || $f === $t) throw new ApiError('Elige quién paga y quién recibe'); if ($a <= 0) throw new ApiError('El monto debe ser mayor que 0'); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) throw new ApiError('Fecha inválida');
+    return ['id' => insert('split_settlements', ['owner_id' => $o, 'date' => $date, 'from_user' => $f, 'to_user' => $t, 'amount' => $a, 'note' => mb_substr(trim((string)inp('note')), 0, 200) ?: null, 'created_by' => actorId(), 'created_at' => now()])]; });
+$r->delete('/splits/settlements/{id}', function ($p) { q('DELETE FROM split_settlements WHERE id=? AND owner_id=?', [(int)$p['id'], uid()]); return ['ok' => true]; });
+
 // ---------- Hogar: miembros con acceso propio (administrador / editor / visor) ----------
 const HH_ROLES = ['editor', 'viewer'];
 $r->get('/household', function () {
@@ -768,8 +819,8 @@ $r->delete('/household/invites/{id}', function ($p) { q('DELETE FROM household_i
 $r->put('/household/members/{id}', function ($p) { $u = uid(); $role = (string)inp('role'); if (!in_array($role, HH_ROLES, true)) throw new ApiError('Rol inválido'); $m = one('SELECT * FROM household_members WHERE id=? AND owner_id=?', [(int)$p['id'], $u]); if (!$m) throw new ApiError('Miembro no encontrado', 404); q('UPDATE household_members SET role=? WHERE id=?', [$role, $m['id']]); return ['ok' => true]; });
 /** Quita el acceso de un miembro: se cierran sus sesiones y se elimina su usuario (los datos del hogar no se tocan). */
 $r->delete('/household/members/{id}', function ($p) { $u = uid(); $m = one('SELECT * FROM household_members WHERE id=? AND owner_id=?', [(int)$p['id'], $u]); if (!$m) throw new ApiError('Miembro no encontrado', 404);
-    q('DELETE FROM household_members WHERE id=?', [$m['id']]); q('DELETE FROM passkeys WHERE user_id=?', [$m['user_id']]); q('DELETE FROM users WHERE id=?', [$m['user_id']]); return ['ok' => true]; });
-$r->post('/household/leave', function () { $a = actorId(); $h = household($a); if ($h['owner'] === $a) throw new ApiError('Eres el administrador: no puedes salir de tu propio hogar'); q('DELETE FROM household_members WHERE user_id=?', [$a]); q('DELETE FROM passkeys WHERE user_id=?', [$a]); q('DELETE FROM users WHERE id=?', [$a]); $_SESSION = []; session_destroy(); return ['ok' => true]; });
+    q('DELETE FROM household_members WHERE id=?', [$m['id']]); { $hs = hiddenAccounts(); hiddenAccounts([]); q('UPDATE accounts SET private_for=? WHERE user_id=? AND private_for=?', [actorId(), $u, $m['user_id']]); hiddenAccounts($hs); } q('DELETE FROM passkeys WHERE user_id=?', [$m['user_id']]); q('DELETE FROM users WHERE id=?', [$m['user_id']]); return ['ok' => true]; });
+$r->post('/household/leave', function () { $a = actorId(); $h = household($a); if ($h['owner'] === $a) throw new ApiError('Eres el administrador: no puedes salir de tu propio hogar'); hiddenAccounts([]); q('UPDATE accounts SET private_for=? WHERE user_id=? AND private_for=?', [$h['owner'], $h['owner'], $a]); q('DELETE FROM household_members WHERE user_id=?', [$a]); q('DELETE FROM passkeys WHERE user_id=?', [$a]); q('DELETE FROM users WHERE id=?', [$a]); $_SESSION = []; session_destroy(); return ['ok' => true]; });
 /** Público: datos básicos de una invitación (para la pantalla de unirse). */
 $r->get('/household/invite/{token}', function ($p) {
     $tok = (string)$p['token']; $i = preg_match('/^[A-Za-z0-9_-]{40,50}$/', $tok) ? one('SELECT * FROM household_invites WHERE token_hash=?', [hash('sha256', $tok)]) : null;
@@ -807,6 +858,7 @@ $r->delete('/share/{id}', function ($p) { q('DELETE FROM share_links WHERE id=? 
 
 /** Lo que ve quien abre el enlace: solo las secciones activadas, sin transacciones ni comercios. */
 function sharePayload(int $u, array $sec, string $label): array {
+    hiddenAccounts(array_column(all('SELECT id FROM accounts WHERE user_id=? AND private_for IS NOT NULL', [$u]), 'id'));
     $out = ['label' => $label, 'owner' => explode(' ', trim((string)val('SELECT name FROM users WHERE id=?', [$u])))[0], 'updated' => gmdate('Y-m-d\TH:i:s\Z'), 'today' => date('Y-m-d'), 'sections' => []];
     $S = &$out['sections']; $bal = array_values(array_filter(Finance::balances($u), fn($a) => !$a['closed'] && empty($a['hidden'])));
     if (!empty($sec['networth'])) { $nw = Finance::networth($u); $h = []; foreach (Finance::networthSeries($u) as $p) $h[substr($p['date'], 0, 7)] = ['date' => $p['date'], 'net' => (int)$p['assets'] - (int)$p['liabilities']]; ksort($h); $S['networth'] = ['net' => $nw['net'], 'assets' => $nw['assets'], 'liabilities' => $nw['liabilities'], 'history' => array_slice(array_values($h), -13)]; }

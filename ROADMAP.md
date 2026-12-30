@@ -292,3 +292,7 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 ## Hito 37 — Compartir con la familia (enlace de solo lectura + usuarios del hogar)
 - **Panel por enlace** (Informes → Compartir con la familia): URL `/s/<código>` sin cuenta, solo resúmenes (patrimonio y tendencia, cuentas por tipo, plan de gastos del mes, metas, ingresos/gastos, próximos pagos; saldos por cuenta opcional). Nunca transacciones ni comercios. PIN opcional (5 fallos → bloqueo 15 min), vencimiento, revocar/reactivar, visitas y última apertura, `noindex` y sin referer.
 - **Usuarios del hogar**: invitación de un solo uso con rol Editor (ver y editar, sin conexiones/respaldos/accesos) o Solo ver. Cada persona tiene su propio usuario, contraseña, 2FA y passkeys, y trabaja sobre los datos del administrador. Banner de rol, cambio de rol inmediato, quitar acceso, y el historial de cambios indica quién hizo cada cambio.
+
+## Hito 38 — Cuentas privadas y gastos compartidos
+- **Cuentas privadas**: cada persona puede marcar una cuenta como privada; solo ella la ve (con sus transacciones, saldos, patrimonio, informes y búsquedas). El filtrado es central en la capa de consultas, no cuenta por cuenta. Los enlaces públicos nunca las incluyen. Al quitar a un miembro, sus cuentas privadas pasan al administrador.
+- **Gastos compartidos** (nueva sección): registra quién pagó y cómo se reparte (partes iguales, porcentajes o montos exactos, con centavos que cuadran), saldo por persona, «para quedar a mano» con el mínimo de pagos, pagos de liquidación y gráfico mensual.

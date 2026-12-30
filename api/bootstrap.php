@@ -45,6 +45,10 @@ function migrate(PDO $pdo): void {
     try { $pdo->query('SELECT id FROM goal_contrib LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE goal_contrib (id ' . ($mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT') . ', user_id INTEGER NOT NULL, goal_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, amount BIGINT NOT NULL, note VARCHAR(200), created_at VARCHAR(25) NOT NULL)'); }
     try { $pdo->query('SELECT id FROM health_log LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE health_log (id ' . ($mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT') . ', user_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, score INTEGER NOT NULL, control INTEGER NOT NULL, growth INTEGER NOT NULL, resilience INTEGER NOT NULL)'); }
     $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT'; $tx = $mysql ? 'LONGTEXT' : 'TEXT';
+    try { $pdo->query('SELECT private_for FROM accounts LIMIT 1'); } catch (Throwable $e) { $pdo->exec('ALTER TABLE accounts ADD COLUMN private_for INTEGER'); }
+    try { $pdo->query('SELECT paid_by FROM split_expenses LIMIT 1'); } catch (Throwable $e) {
+        $pdo->exec('CREATE TABLE split_expenses (id ' . $pk . ', owner_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, description VARCHAR(200) NOT NULL, amount BIGINT NOT NULL, paid_by INTEGER NOT NULL, shares ' . $tx . ' NOT NULL, category VARCHAR(80), note ' . $tx . ', created_by INTEGER NOT NULL, created_at VARCHAR(25) NOT NULL)'); $pdo->exec('CREATE INDEX idx_split_owner ON split_expenses(owner_id, date)');
+        $pdo->exec('CREATE TABLE split_settlements (id ' . $pk . ', owner_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, from_user INTEGER NOT NULL, to_user INTEGER NOT NULL, amount BIGINT NOT NULL, note VARCHAR(200), created_by INTEGER NOT NULL, created_at VARCHAR(25) NOT NULL)'); $pdo->exec('CREATE INDEX idx_settle_owner ON split_settlements(owner_id, date)'); }
     try { $pdo->query('SELECT role FROM household_members LIMIT 1'); } catch (Throwable $e) {
         $pdo->exec('CREATE TABLE household_members (id ' . $pk . ', owner_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role VARCHAR(10) NOT NULL DEFAULT \'viewer\', created_at VARCHAR(25) NOT NULL)'); $pdo->exec('CREATE INDEX idx_hh_user ON household_members(user_id)');
         $pdo->exec('CREATE TABLE household_invites (id ' . $pk . ', owner_id INTEGER NOT NULL, role VARCHAR(10) NOT NULL DEFAULT \'viewer\', label VARCHAR(120), token_hash VARCHAR(64) NOT NULL, token_enc ' . $tx . ' NOT NULL, expires_at VARCHAR(25) NOT NULL, used_by INTEGER, created_at VARCHAR(25) NOT NULL)'); $pdo->exec('CREATE INDEX idx_hhi_hash ON household_invites(token_hash)'); }
@@ -88,7 +92,21 @@ function migrateBase(PDO $pdo): void {
     foreach (array_filter(array_map('trim', explode(';', $sql))) as $stmt) $pdo->exec($stmt);
 }
 
-function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare($sql); $s->execute($p); return $s; }
+/** Cuentas que la sesión actual NO puede ver (privadas de otra persona). Las consultas se filtran solas en q(). */
+function hiddenAccounts(?array $set = null): array { static $h = []; if ($set !== null) $h = array_values(array_unique(array_map('intval', $set))); return $h; }
+function scopeSql(string $sql): string {
+    $h = hiddenAccounts(); if (!$h) return $sql; $ids = implode(',', $h); $t = ltrim($sql);
+    $col = fn($tb) => $tb === 'accounts' ? 'id' : 'account_id';
+    if (preg_match('/^(SELECT|WITH)\b/i', $t)) {
+        return preg_replace_callback('/\b(FROM|JOIN)\s+(transactions|accounts|investment_tx)\b(\s+(?:AS\s+)?(?!(?:WHERE|LEFT|RIGHT|INNER|OUTER|CROSS|JOIN|ON|GROUP|ORDER|LIMIT|UNION|SET|AS|USING|HAVING)\b)[a-z_]\w*)?/i',
+            fn($m) => $m[1] . ' (SELECT * FROM ' . $m[2] . ' WHERE ' . $col(strtolower($m[2])) . ' NOT IN (' . $ids . ')) ' . (isset($m[3]) && trim($m[3]) !== '' ? trim($m[3]) : $m[2]), $sql);
+    }
+    if (preg_match('/^(UPDATE|DELETE\s+FROM)\s+(transactions|accounts|investment_tx)\b/i', $t, $m)) {
+        $c = $col(strtolower($m[2])); return preg_match('/\sWHERE\s/i', $sql) ? preg_replace('/\sWHERE\s/i', " WHERE $c NOT IN ($ids) AND ", $sql, 1) : $sql . " WHERE $c NOT IN ($ids)";
+    }
+    return $sql;
+}
+function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare(scopeSql($sql)); $s->execute($p); return $s; }
 function all(string $sql, array $p = []): array { return q($sql, $p)->fetchAll(); }
 function one(string $sql, array $p = []): ?array { $r = q($sql, $p)->fetch(); return $r ?: null; }
 function val(string $sql, array $p = []) { $r = q($sql, $p)->fetch(PDO::FETCH_NUM); return $r ? $r[0] : null; }
@@ -137,7 +155,9 @@ function actorId(): int {
     if (empty($_SESSION['uid'])) throw new ApiError('No autenticado', 401);
     $ep = val('SELECT session_epoch FROM users WHERE id=?', [(int)$_SESSION['uid']]);
     if ($ep === null || (int)$ep !== (int)($_SESSION['epoch'] ?? 0)) { $_SESSION = []; session_destroy(); throw new ApiError('Sesión cerrada. Inicia sesión de nuevo.', 401); }
-    return (int)$_SESSION['uid'];
+    static $scoped = []; $a = (int)$_SESSION['uid'];
+    if (!isset($scoped[$a])) { $scoped[$a] = 1; $h = household($a); hiddenAccounts(array_column(all('SELECT id FROM accounts WHERE user_id=? AND private_for IS NOT NULL AND private_for<>?', [$h['owner'], $a]), 'id')); }
+    return $a;
 }
 /** Hogar del usuario: ['owner' => dueño de los datos, 'role' => admin|editor|viewer]. Quien no es miembro es administrador de lo suyo. */
 function household(?int $actor = null): array {
