@@ -36,6 +36,8 @@ function migrate(PDO $pdo): void {
         $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
         $pdo->exec("CREATE TABLE security_prices (id $pk, security_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, price BIGINT NOT NULL)"); $pdo->exec('CREATE UNIQUE INDEX idx_secprice ON security_prices(security_id, date)');
     }
+    try { $pdo->query('SELECT session_epoch FROM users LIMIT 1'); } catch (Throwable $e) { $pdo->exec('ALTER TABLE users ADD COLUMN session_epoch INTEGER NOT NULL DEFAULT 0'); }
+    try { $pdo->query('SELECT 1 FROM login_log LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE login_log (id ' . ($mysql ? 'INTEGER PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT') . ', user_id INTEGER NOT NULL, at VARCHAR(25) NOT NULL, ip VARCHAR(64), ua VARCHAR(255), ua_hash VARCHAR(40), new_device INTEGER NOT NULL DEFAULT 0)'); }
     try { $pdo->query('SELECT rollover FROM categories LIMIT 1'); } catch (Throwable $e) { $pdo->exec('ALTER TABLE categories ADD COLUMN rollover INTEGER NOT NULL DEFAULT 0'); }
     try { $pdo->query('SELECT totp_enabled FROM users LIMIT 1'); } catch (Throwable $e) {
         $t = $mysql ? 'TEXT' : 'TEXT';
@@ -114,7 +116,17 @@ function startSession(): void {
 function uid(): int {
     startSession();
     if (empty($_SESSION['uid'])) throw new ApiError('No autenticado', 401);
+    $ep = val('SELECT session_epoch FROM users WHERE id=?', [(int)$_SESSION['uid']]);
+    if ($ep === null || (int)$ep !== (int)($_SESSION['epoch'] ?? 0)) { $_SESSION = []; session_destroy(); throw new ApiError('Sesión cerrada. Inicia sesión de nuevo.', 401); }
     return (int)$_SESSION['uid'];
+}
+/** Abre la sesión del usuario y registra el inicio de sesión; avisa si es un dispositivo que no se había usado antes. */
+function startLogin(int $id): bool {
+    $_SESSION['uid'] = $id; $_SESSION['epoch'] = (int)val('SELECT session_epoch FROM users WHERE id=?', [$id]);
+    $ua = substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255); $h = sha1($ua);
+    $new = (int)val('SELECT COUNT(*) FROM login_log WHERE user_id=?', [$id]) > 0 && !val('SELECT 1 FROM login_log WHERE user_id=? AND ua_hash=?', [$id, $h]);
+    insert('login_log', ['user_id' => $id, 'at' => now(), 'ip' => substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 64), 'ua' => $ua, 'ua_hash' => $h, 'new_device' => $new ? 1 : 0]);
+    return $new;
 }
 function checkCsrf(): void {
     startSession();

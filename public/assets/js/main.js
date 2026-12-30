@@ -17,6 +17,7 @@ async function boot() {
   state.settings = me.user.settings || {};
   if (state.settings.theme) { localStorage.setItem('fp_theme', state.settings.theme); applyTheme(state.settings.theme); }
   await refreshState(); renderShell(); route();
+  if (sessionStorage.fp_nd) { sessionStorage.removeItem('fp_nd'); toast('Inicio de sesión desde un dispositivo nuevo. Revísalo en Ajustes → General → Sesiones.', 'error'); }
 }
 
 function ask2fa() {
@@ -42,7 +43,7 @@ function renderAuth(canRegister) {
     $('#sw')?.addEventListener('click', (e) => { e.preventDefault(); mode = mode === 'login' ? 'register' : 'login'; draw(); });
     $('#authf').addEventListener('submit', async (e) => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-      try { const r = await post('/auth/' + mode, f); state.csrf = r.csrf; if (r.need_2fa) return ask2fa(); location.hash = '#/dashboard'; location.reload(); }
+      try { const r = await post('/auth/' + mode, f); state.csrf = r.csrf; if (r.new_device) sessionStorage.fp_nd = 1; if (r.need_2fa) return ask2fa(); location.hash = '#/dashboard'; location.reload(); }
       catch (err) { const b = $('#autherr'); b.textContent = err.message; b.style.display = 'flex'; }
     });
   };

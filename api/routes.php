@@ -17,7 +17,7 @@ $r->post('/auth/register', function () {
     if (one('SELECT id FROM users WHERE email=?', [$email])) throw new ApiError('Ese correo ya está registrado');
     $id = insert('users', ['email' => $email, 'name' => $name ?: explode('@', $email)[0], 'password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'settings' => '{}', 'created_at' => now()]);
     Finance::seedCategories($id);
-    session_regenerate_id(true); $_SESSION['uid'] = $id;
+    session_regenerate_id(true); startLogin($id);
     return ['ok' => true, 'csrf' => $_SESSION['csrf']];
 });
 $r->post('/auth/login', function () {
@@ -28,8 +28,8 @@ $r->post('/auth/login', function () {
     $u = one('SELECT * FROM users WHERE email=?', [strtolower(trim((string)inp('email')))]);
     if (!$u || !password_verify((string)inp('password'), $u['password_hash'])) { insert('login_attempts', ['ip' => $ip, 'at' => time()]); throw new ApiError('Correo o contraseña incorrectos', 401); }
     if ((int)$u['totp_enabled']) { session_regenerate_id(true); unset($_SESSION['uid']); $_SESSION['pending'] = ['uid' => (int)$u['id'], 'exp' => time() + 300]; return ['ok' => true, 'need_2fa' => true, 'csrf' => $_SESSION['csrf']]; }
-    session_regenerate_id(true); $_SESSION['uid'] = (int)$u['id'];
-    return ['ok' => true, 'csrf' => $_SESSION['csrf']];
+    session_regenerate_id(true); $nd = startLogin((int)$u['id']);
+    return ['ok' => true, 'csrf' => $_SESSION['csrf'], 'new_device' => $nd];
 });
 /** Segundo factor: código TOTP o código de recuperación de un solo uso. */
 function checkSecondFactor(array $u, string $code): bool {
@@ -48,7 +48,7 @@ $r->post('/auth/2fa', function () {
     if ((int)val('SELECT COUNT(*) FROM login_attempts WHERE ip=?', [$ip]) >= 8) throw new ApiError('Demasiados intentos. Espera 15 minutos.', 429);
     $u = one('SELECT * FROM users WHERE id=?', [$p['uid']]);
     if (!$u || !checkSecondFactor($u, (string)inp('code'))) { insert('login_attempts', ['ip' => $ip, 'at' => time()]); throw new ApiError('Código incorrecto', 401); }
-    unset($_SESSION['pending']); session_regenerate_id(true); $_SESSION['uid'] = (int)$u['id'];
+    unset($_SESSION['pending']); session_regenerate_id(true); startLogin((int)$u['id']);
     return ['ok' => true, 'csrf' => $_SESSION['csrf']];
 });
 $r->post('/auth/2fa/setup', function () {
@@ -69,6 +69,8 @@ $r->post('/auth/2fa/disable', function () {
     if ((int)$u['totp_enabled'] && !checkSecondFactor($u, (string)inp('code'))) throw new ApiError('Código incorrecto');
     q('UPDATE users SET totp_enabled=0, totp_secret=NULL, recovery_codes=NULL, totp_last=0 WHERE id=?', [$u['id']]); return ['ok' => true];
 });
+$r->get('/auth/sessions', fn() => all('SELECT id, at, ip, ua, new_device FROM login_log WHERE user_id=? ORDER BY id DESC LIMIT 15', [uid()]));
+$r->post('/auth/logout-all', function () { $u = uid(); q('UPDATE users SET session_epoch=session_epoch+1 WHERE id=?', [$u]); $_SESSION = []; session_destroy(); return ['ok' => true]; });
 $r->post('/auth/logout', function () { startSession(); session_destroy(); return ['ok' => true]; });
 $r->post('/auth/password', function () {
     $u = one('SELECT * FROM users WHERE id=?', [uid()]);

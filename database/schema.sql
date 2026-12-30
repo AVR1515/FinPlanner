@@ -183,6 +183,15 @@ CREATE TABLE IF NOT EXISTS import_batches (
   tx_count INTEGER NOT NULL DEFAULT 0,
   created_at VARCHAR(25) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS login_log (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  at VARCHAR(25) NOT NULL,
+  ip VARCHAR(64),
+  ua VARCHAR(255),
+  ua_hash VARCHAR(40),
+  new_device INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS login_attempts (
   id {PK},
   ip VARCHAR(45) NOT NULL,

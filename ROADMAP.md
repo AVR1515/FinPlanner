@@ -199,3 +199,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 ## Hito 17 — Presupuesto con acumulación (rollover)
 - Cada categoría del Plan de gastos puede acumular su sobrante (o déficit) de los 12 meses previos; el disponible suma lo arrastrado.
 - El gráfico «Ritmo del mes» del Análisis ya no extiende la línea más allá de hoy.
+
+## Hito 18 — Importación real de Simplifi y sesiones
+- Importador probado con un CSV real de Simplifi (4.586 filas): fechas «Mon d, yyyy», columnas Exclusion/Reviewed/Split, transferencias por nombre de cuenta, tipo de cuenta deducido, sin pérdida de filas idénticas.
+- Historial de inicios de sesión, aviso de dispositivo nuevo y «Cerrar sesión en todos los dispositivos».

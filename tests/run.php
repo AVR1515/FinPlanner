@@ -86,6 +86,10 @@ $sf = "Date,Reviewed,Account,Payee,Category,Split,Exclusion,Recurring,Amount\n\"
 [$code, $im3] = call('POST', '/import/commit', ['text' => $sf, 'filename' => 'sf.csv']); t('Simplifi: reimportar el mismo archivo no duplica', $im3['imported'] === 0, json_encode($im3['imported']));
 
 echo "Seguridad\n";
+[, $ss] = call('GET', '/auth/sessions'); t('historial de inicios de sesión registrado', count($ss) >= 1);
+call('POST', '/auth/logout-all'); [$code] = call('GET', '/dashboard'); t('cerrar todas las sesiones invalida la sesión', $code === 401);
+[, $me] = call('GET', '/auth/me'); $csrf = $me['csrf'] ?? $csrf; [$code, $lg2] = call('POST', '/auth/login', ['email' => 't@example.com', 'password' => 'password123']); $csrf = $lg2['csrf'] ?? $csrf; t('se puede volver a iniciar sesión después', $code === 200);
+
 [, $h, ] = call('GET', '/auth/me', null, true); $csp = ''; foreach ($h as $l) if (stripos($l, 'Content-Security-Policy') === 0) $csp = $l; t('API envía CSP', str_contains($csp, "script-src 'self'"));
 [, $st] = call('POST', '/auth/2fa/setup'); $sec = $st['secret'] ?? ''; t('2FA setup entrega secreto', strlen($sec) >= 16);
 [$code] = call('POST', '/auth/2fa/enable', ['code' => '000000']); t('2FA rechaza código incorrecto al activar', $code === 400);
