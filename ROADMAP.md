@@ -189,3 +189,9 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 ## Hito 15 — Restauración de respaldos y pruebas automáticas (completado)
 - Respaldo JSON v2 (incluye informes guardados, seguimientos, reembolsos, puntajes y precios históricos) y `POST /data/restore` (todo o nada, remapea ids). Botón en Ajustes → Datos y respaldo.
 - `php tests/run.php`: 38 pruebas (TOTP, informes, IRR, respaldo/restauración, CSRF, CSP, 2FA) contra un servidor temporal.
+
+## Hito 16 — Revisión general, uso personal y Análisis (completado)
+- App de uso personal: USD fijo, registro cerrado tras crear la cuenta única.
+- Diseño: Ajustes y Asistente IA usan todo el ancho; pestañas de Lista de seguimiento unificadas; columnas de Facturas alineadas; gráficos de patrimonio con eje ajustado; restaurada la tabla de posiciones de Inversiones (columnas numéricas perdidas en una reescritura anterior) y nueva tarjeta de concentración y dividendos.
+- Nueva vista **Análisis**: flujo de dinero (Sankey), ritmo del mes, tasa de ahorro, calendario de calor, gasto por día de semana, año contra año, gastos inusuales, tendencias por categoría, pagos recurrentes con alza de precio y comercios principales.
+- **Centro de migración** (Ajustes): guía de exportación desde Simplifi/Quicken, ajuste de saldos reales, enlace de transferencias, reglas aprendidas, plan de gastos generado del historial.

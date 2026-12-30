@@ -4,7 +4,7 @@ import { openTxForm } from './views/txform.js';
 const NAV = [
   ['dashboard', 'Dashboard', 'layout-dashboard'], ['transactions', 'Transacciones', 'arrow-left-right'], ['accounts', 'Cuentas', 'landmark'], ['networth', 'Patrimonio', 'trending-up'],
   ['budget', 'Plan de gastos', 'piggy-bank'], ['goals', 'Metas', 'target'], ['bills', 'Facturas e ingresos', 'calendar-clock'], ['planning', 'Planificación', 'calculator'],
-  ['investments', 'Inversiones', 'candlestick-chart'], ['watchlist', 'Lista de seguimiento', 'eye'], ['spending', 'Gastos', 'circle-dollar-sign'], ['health', 'Salud financiera', 'heart-pulse'], ['ai', 'Asistente IA', 'sparkles'], ['reports', 'Informes', 'bar-chart-3'], ['settings', 'Ajustes', 'settings'],
+  ['investments', 'Inversiones', 'candlestick-chart'], ['watchlist', 'Lista de seguimiento', 'eye'], ['spending', 'Gastos', 'circle-dollar-sign'], ['health', 'Salud financiera', 'heart-pulse'], ['ai', 'Asistente IA', 'sparkles'], ['analysis', 'Análisis', 'activity'], ['reports', 'Informes', 'bar-chart-3'], ['settings', 'Ajustes', 'settings'],
 ];
 const GROUPS = { dashboard: 'General', budget: 'Planificar', investments: 'Invertir', spending: 'Analizar' };
 const views = {};
@@ -28,17 +28,17 @@ function ask2fa() {
   $('#f2').addEventListener('submit', async (e) => { e.preventDefault(); try { const r = await post('/auth/2fa', { code: new FormData(e.target).get('code') }); state.csrf = r.csrf; location.hash = '#/dashboard'; location.reload(); } catch (err) { const b = $('#autherr'); b.textContent = err.message; b.style.display = 'flex'; } });
 }
 function renderAuth(canRegister) {
-  let mode = 'login';
+  let mode = canRegister ? 'register' : 'login';
   const draw = () => {
     $('#root').innerHTML = `<div class="auth"><div class="auth-hero"><div class="brand" style="padding:0;color:#fff"><span class="brand-mark" style="background:#fff;color:#4338ca">${icon('trending-up')}</span>FinPlanner</div>
       <div><h2>Todo tu dinero, claro y bajo control.</h2><ul><li>${icon('check')} Cuentas, presupuesto y metas en un solo lugar</li><li>${icon('check')} Importa tu historial de Quicken (QIF, QFX, CSV)</li><li>${icon('check')} Conexión bancaria con SimpleFIN</li><li>${icon('check')} Funciona como app en tu móvil y escritorio</li></ul></div><span style="opacity:.7;font-size:12px">© FinPlanner</span></div>
-      <div class="auth-form"><form class="auth-card" id="authf"><h1>${mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h1><p class="sub">${mode === 'login' ? 'Bienvenido de nuevo.' : 'Empieza a planificar tus finanzas.'}</p>
+      <div class="auth-form"><form class="auth-card" id="authf"><h1>${mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h1><p class="sub">${mode === 'login' ? 'Bienvenido de nuevo.' : 'Crea tu cuenta personal. Solo se puede hacer una vez.'}</p>
       ${mode === 'register' ? '<label class="field"><span>Nombre</span><input class="input" name="name" autocomplete="name" required></label>' : ''}
       <label class="field"><span>Correo electrónico</span><input class="input" type="email" name="email" autocomplete="email" required></label>
       <label class="field"><span>Contraseña</span><input class="input" type="password" name="password" minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" required>${mode === 'register' ? '<div class="hint">Mínimo 8 caracteres.</div>' : ''}</label>
       <div id="autherr" class="alert danger" style="display:none"></div>
       <button class="btn primary" style="width:100%;padding:10px" type="submit">${mode === 'login' ? 'Entrar' : 'Crear cuenta'}</button>
-      ${canRegister ? `<p class="sub" style="margin-top:18px;text-align:center">${mode === 'login' ? '¿No tienes cuenta? <a href="#" id="sw">Regístrate</a>' : '¿Ya tienes cuenta? <a href="#" id="sw">Inicia sesión</a>'}</p>` : ''}</form></div></div>`;
+      ${canRegister ? `<p class="sub" style="margin-top:18px;text-align:center">${mode === 'login' ? '<a href="#" id="sw">Crear la cuenta</a>' : '<a href="#" id="sw">Ya tengo cuenta</a>'}</p>` : ''}</form></div></div>`;
     $('#sw')?.addEventListener('click', (e) => { e.preventDefault(); mode = mode === 'login' ? 'register' : 'login'; draw(); });
     $('#authf').addEventListener('submit', async (e) => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));

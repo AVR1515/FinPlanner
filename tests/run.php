@@ -31,8 +31,9 @@ echo "API\n";
 [$code, $me] = call('GET', '/auth/me'); $csrf = $me['csrf'] ?? '';
 t('GET /auth/me sin sesión → user null', $code === 200 && $me['user'] === null);
 [$code] = call('GET', '/accounts'); t('endpoint protegido sin sesión → 401', $code === 401 || $code === 404);
-[$code, $r] = call('POST', '/auth/register', ['name' => 'Test', 'email' => 't@example.com', 'password' => 'password123']); $csrf = $r['csrf'] ?? $csrf; t('registro', $code === 200 && !empty($r['ok']));
 [$code, $r] = call('POST', '/auth/register', ['name' => 'T', 'email' => 'bad', 'password' => 'x']); t('registro inválido → 400', $code === 400);
+[$code, $r] = call('POST', '/auth/register', ['name' => 'Test', 'email' => 't@example.com', 'password' => 'password123']); $csrf = $r['csrf'] ?? $csrf; t('registro', $code === 200 && !empty($r['ok']));
+[$code] = call('POST', '/auth/register', ['name' => 'Otro', 'email' => 'otro@example.com', 'password' => 'password123']); t('instalación personal: segundo registro → 403', $code === 403);
 $csrf0 = $csrf; $csrf = 'malo'; [$code] = call('POST', '/goals', ['name' => 'x']); t('CSRF inválido → 403', $code === 403); $csrf = $csrf0;
 [$code, $r] = call('POST', '/demo/load'); t('datos de ejemplo', $code === 200);
 [$code, $d] = call('GET', '/dashboard'); t('dashboard devuelve cuentas y salud', $code === 200 && !empty($d['accounts']) && isset($d['health']));
@@ -58,6 +59,19 @@ call('POST', '/data/reset', ['categories' => 1]); [, $e] = call('GET', '/networt
 [, $nw2] = call('GET', '/networth'); t('patrimonio idéntico tras restaurar', ($nw2['current']['net'] ?? null) === $net0, ($nw2['current']['net'] ?? 'null') . " vs $net0");
 [, $rep2] = call('POST', '/reports/run', ['flow' => 'expense', 'group' => 'category', 'from' => "$y-01-01", 'to' => date('Y-m-d')]); [, $rep1] = call('POST', '/reports/run', ['flow' => 'expense', 'group' => 'none', 'from' => "$y-01-01", 'to' => date('Y-m-d')]); t('gastos idénticos tras restaurar', $rep2['totals']['expense'] === $a['totals']['expense']);
 [$code] = call('POST', '/data/restore', ['hola' => 1]); t('respaldo inválido rechazado', $code === 400);
+
+echo "Centro de migración\n";
+call('POST', '/data/reset', ['categories' => 1]);
+$csv = "Date,Description,Amount,Category,Account\n"; $dt = strtotime('-200 days');
+for ($i = 0; $i < 200; $i++) { $d = date('Y-m-d', $dt + $i * 86400); if ($i % 30 === 0) { $csv .= "$d,Payroll,3000,Paycheck,Checking\n"; $csv .= "$d,Pago tarjeta,-500,,Checking\n$d,Pago recibido,500,,Visa\n"; } if ($i % 4 === 0) $csv .= "$d,Trader Joes,-" . (80 + $i % 7) . ",Groceries,Visa\n"; }
+[$code, $im] = call('POST', '/import/commit', ['text' => $csv, 'filename' => 't.csv', 'options' => ['date_order' => 'ymd']]); t('importar CSV tipo Simplifi', $code === 200 && $im['imported'] > 50, json_encode($im));
+[, $sm] = call('GET', '/migration/summary'); t('resumen detecta pares de transferencias', $sm['transfer_pairs'] >= 6 && $sm['tx_count'] === $im['imported'], json_encode($sm['transfer_pairs']));
+[, $tr] = call('POST', '/migration/transfers'); [, $sm2] = call('GET', '/migration/summary'); t('enlazar transferencias deja 0 pendientes', $tr['linked'] >= 6 && $sm2['transfer_pairs'] === 0);
+$ids = array_column($sm2['accounts'], 'id', 'name'); [, $bl] = call('POST', '/migration/balances', ['balances' => [$ids['Checking'] => 123456]]); [, $sm3] = call('GET', '/migration/summary');
+t('ajustar saldo deja el saldo exacto', $bl['adjusted'] === 1 && array_column($sm3['accounts'], 'balance', 'name')['Checking'] === 123456);
+[, $ru] = call('POST', '/migration/rules', ['apply' => 1]); [, $ru2] = call('POST', '/migration/rules', ['apply' => 1]); t('aprender reglas es idempotente', $ru['created'] >= 1 && $ru2['created'] === 0);
+[, $bu] = call('POST', '/migration/budget', ['months' => 6]); [, $bu2] = call('POST', '/migration/budget', ['months' => 6]); t('generar plan es idempotente', $bu['created'] >= 1 && $bu2['created'] === 0);
+[$code, $an] = call('GET', '/analysis'); t('análisis responde con estructura completa', $code === 200 && isset($an['flow'], $an['heat'], $an['subs'], $an['insights']));
 
 echo "Seguridad\n";
 [, $h, ] = call('GET', '/auth/me', null, true); $csp = ''; foreach ($h as $l) if (stripos($l, 'Content-Security-Policy') === 0) $csp = $l; t('API envía CSP', str_contains($csp, "script-src 'self'"));

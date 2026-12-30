@@ -246,3 +246,20 @@ a.tile:hover { border-color: var(--accent); }
 .help h3 { margin: 16px 0 8px; font-size: 15px; } .help h3:first-child { margin-top: 0; } .help ol, .help ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--text-2); }
 .help .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; color: var(--text-2); } kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; font: 600 12px/18px 'Inter', sans-serif; background: var(--surface-2); color: var(--text); }
 .chip{white-space:nowrap}.t td.nm{max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---- Ajustes: paneles que usan todo el ancho ---- */
+#pane { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 18px; align-items: start; }
+#pane > .card { margin: 0 !important; max-width: none !important; }
+#pane > .full { grid-column: 1 / -1; }
+@media (max-width: 700px) { #pane { grid-template-columns: 1fr; } }
+.tabs a { display: inline-block; padding: 6px 13px; border-radius: 8px; font-weight: 550; color: var(--text-2); }
+.tabs a:hover { color: var(--text); text-decoration: none; }
+.tabs a.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+/* ---- Análisis ---- */
+.an-ins { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 10px 28px; }
+.an-i { display: flex; gap: 12px; align-items: flex-start; font-size: 13.5px; } .an-i > span { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; }
+.an-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.sk text { fill: var(--text); } .sk-n { font-size: 15px; font-weight: 600; } .sk-v { font-size: 13px; fill: var(--text-2) !important; }
+.hm-l { font-size: 10px; fill: var(--text-3); }
+.hm0 { fill: var(--surface-3); background: var(--surface-3); } .hm1 { fill: #c7d2fe; background: #c7d2fe; } .hm2 { fill: #a5b4fc; background: #a5b4fc; } .hm3 { fill: #818cf8; background: #818cf8; } .hm4 { fill: #6366f1; background: #6366f1; } .hm5 { fill: #4338ca; background: #4338ca; }
+.hm-leg { display: flex; align-items: center; gap: 4px; justify-content: flex-end; font-size: 11px; color: var(--text-3); margin-top: 8px; } .hm-leg i { width: 13px; height: 13px; border-radius: 3px; display: inline-block; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-2); } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }

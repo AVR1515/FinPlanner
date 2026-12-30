@@ -7,7 +7,6 @@ $cfg = [
   'mysql_user' => getenv('FP_MYSQL_USER') ?: 'root',
   'mysql_pass' => getenv('FP_MYSQL_PASS') ?: '',
   'app_key' => getenv('FP_APP_KEY') ?: '',                       // used to encrypt bank tokens; auto-generated if empty
-  'allow_registration' => true,
   'debug' => (bool)getenv('FP_DEBUG'),
 ];
 if (is_file(__DIR__ . '/config.local.php')) { $cfg = array_replace($cfg, require __DIR__ . '/config.local.php'); }

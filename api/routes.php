@@ -6,11 +6,11 @@ $r->get('/auth/me', function () {
     startSession();
     $u = !empty($_SESSION['uid']) ? one('SELECT id,email,name,settings,totp_enabled FROM users WHERE id=?', [$_SESSION['uid']]) : null;
     if ($u) $u['settings'] = json_decode($u['settings'] ?: '{}', true) ?: new stdClass();
-    return ['user' => $u, 'csrf' => $_SESSION['csrf'], 'registration' => (bool)cfg('allow_registration')];
+    return ['user' => $u, 'csrf' => $_SESSION['csrf'], 'registration' => (int)val('SELECT COUNT(*) FROM users') === 0];
 });
 $r->post('/auth/register', function () {
     startSession();
-    if (!cfg('allow_registration')) throw new ApiError('Registro deshabilitado', 403);
+    if ((int)val('SELECT COUNT(*) FROM users') > 0) throw new ApiError('Esta instalación es personal: el registro está cerrado', 403);
     $email = strtolower(trim((string)inp('email'))); $name = trim((string)inp('name')); $pw = (string)inp('password');
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new ApiError('Correo inválido');
     if (strlen($pw) < 8) throw new ApiError('La contraseña debe tener al menos 8 caracteres');
@@ -261,6 +261,7 @@ $r->get('/networth', function () {
     foreach ($bal as &$a) $a['change'] = (int)($ch[$a['id']] ?? 0); unset($a);
     return ['current' => Finance::networth($u), 'history' => all('SELECT date, assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$u]), 'accounts' => $bal];
 });
+$r->get('/analysis', fn() => Analysis::run(uid(), (int)($_GET['months'] ?? 6)));
 $r->post('/reports/run', fn() => Reports::run(uid(), body()));
 crud($r, '/spend-watch', 'spend_watch', ['name' => 's', 'config' => 's', 'color' => 's'], 'name', ['created' => true]);
 crud($r, '/saved-reports', 'saved_reports', ['name' => 's', 'config' => 's'], 'id', ['created' => true]);
@@ -425,6 +426,55 @@ $r->get('/spending', function () {
 // ---------- Data management ----------
 $r->post('/demo/load', function () { $u = uid(); if ((int)val('SELECT COUNT(*) FROM accounts WHERE user_id=?', [$u]) > 0) throw new ApiError('Ya tienes datos. Borra los datos antes de cargar el ejemplo.'); Seeder::run($u); return ['ok' => true]; });
 /** Restaura un respaldo JSON de FinPlanner: reemplaza los datos del usuario remapeando ids. Todo o nada (transacción). */
+// ---------- Centro de migración: reconstruye lo que Simplifi/Quicken no exportan a partir de las transacciones ----------
+$r->get('/migration/summary', function () {
+    $u = uid(); $tx = one('SELECT COUNT(*) n, MIN(date) a, MAX(date) b FROM transactions WHERE user_id=?', [$u]);
+    $accts = Finance::balances($u); $cnt = array_column(all('SELECT account_id, COUNT(*) n, MIN(date) d FROM transactions WHERE user_id=? GROUP BY account_id', [$u]), null, 'account_id');
+    $list = []; foreach ($accts as $a) $list[] = ['id' => (int)$a['id'], 'name' => $a['name'], 'type' => $a['type'], 'balance' => (int)$a['balance'], 'count' => (int)($cnt[$a['id']]['n'] ?? 0), 'first' => $cnt[$a['id']]['d'] ?? null, 'closed' => (int)$a['closed']];
+    $unc = (int)val('SELECT COUNT(*) FROM transactions WHERE user_id=? AND category_id IS NULL AND is_split=0 AND transfer_id IS NULL', [$u]);
+    return ['tx_count' => (int)$tx['n'], 'first' => $tx['a'], 'last' => $tx['b'], 'months' => $tx['a'] ? max(1, (int)round((strtotime($tx['b']) - strtotime($tx['a'])) / 2629800)) : 0, 'accounts' => $list, 'uncategorized' => $unc,
+        'rules' => (int)val('SELECT COUNT(*) FROM rules WHERE user_id=?', [$u]), 'budgets' => (int)val("SELECT COUNT(*) FROM budgets WHERE user_id=? AND month='default'", [$u]), 'recurring' => (int)val('SELECT COUNT(*) FROM recurring WHERE user_id=?', [$u]),
+        'transfer_pairs' => count(migrationTransferPairs($u))];
+});
+function migrationTransferPairs(int $u): array {
+    $rows = all('SELECT t.id, t.account_id, t.date, t.amount, t.payee, t.category_id, c.name cn FROM transactions t LEFT JOIN categories c ON c.id=t.category_id WHERE t.user_id=? AND t.transfer_id IS NULL AND t.excluded=0 AND t.is_split=0', [$u]);
+    $by = []; foreach ($rows as $x) $by[abs((int)$x['amount'])][] = $x;
+    $hint = fn($x) => !$x['category_id'] || preg_match('/transfer|transferencia|payment|pago|trf|xfer/i', (string)$x['cn'] . ' ' . (string)$x['payee']);
+    $cand = []; $rev = [];
+    foreach ($by as $amt => $list) { if ($amt === 0) continue;
+        foreach ($list as $a) { if ($a['amount'] >= 0) continue;
+            foreach ($list as $b) { if ($b['amount'] <= 0 || $b['account_id'] === $a['account_id']) continue; if (abs(strtotime($a['date']) - strtotime($b['date'])) > 3 * 86400) continue; if (!$hint($a) && !$hint($b)) continue; $cand[$a['id']][] = $b['id']; $rev[$b['id']][] = $a['id']; } } }
+    $pairs = []; foreach ($cand as $aid => $bs) if (count($bs) === 1 && count($rev[$bs[0]]) === 1) $pairs[] = [$aid, $bs[0]];
+    return $pairs;
+}
+$r->post('/migration/transfers', function () {
+    $u = uid(); $pairs = migrationTransferPairs($u); $n = 0;
+    foreach ($pairs as [$a, $b]) { q('UPDATE transactions SET transfer_id=?, category_id=NULL WHERE id=? AND user_id=?', [$b, $a, $u]); q('UPDATE transactions SET transfer_id=?, category_id=NULL WHERE id=? AND user_id=?', [$a, $b, $u]); $n++; }
+    return ['ok' => true, 'linked' => $n];
+});
+$r->post('/migration/balances', function () {
+    $u = uid(); $n = 0; $accts = array_column(Finance::balances($u), null, 'id');
+    foreach ((array)(body()['balances'] ?? []) as $id => $target) { if (!isset($accts[$id]) || $target === '' || $target === null) continue; $a = $accts[$id]; $new = (int)$a['opening_balance'] + ((int)$target - (int)$a['balance']);
+        if ($new !== (int)$a['opening_balance']) { q('UPDATE accounts SET opening_balance=? WHERE id=? AND user_id=?', [$new, $id, $u]); $n++; } }
+    Finance::snapshot($u); return ['ok' => true, 'adjusted' => $n];
+});
+$r->post('/migration/budget', function () {
+    $u = uid(); $months = max(1, min(12, (int)(body()['months'] ?? 6))); $to = date('Y-m-t', strtotime('first day of last month')); $from = date('Y-m-01', strtotime("$to -" . ($months - 1) . ' months'));
+    $have = array_column(all("SELECT category_id FROM budgets WHERE user_id=? AND month='default'", [$u]), 'category_id', 'category_id'); $cats = Reports::categoryTree($u); $made = 0; $total = 0;
+    foreach (Reports::spendByRoot($u, $from, $to) as $cid => $sum) {
+        if (!$cid || isset($have[$cid]) || ($cats[$cid]['kind'] ?? 'expense') !== 'expense') continue; $avg = (int)(ceil(($sum / $months) / 500) * 500); if ($avg < 1000) continue;
+        insert('budgets', ['user_id' => $u, 'category_id' => $cid, 'month' => 'default', 'amount' => $avg]); $made++; $total += $avg; }
+    return ['ok' => true, 'created' => $made, 'total' => $total, 'from' => $from, 'to' => $to];
+});
+$r->post('/migration/rules', function () {
+    $u = uid(); $apply = !empty(body()['apply']); $have = array_column(all('SELECT LOWER(pattern) p FROM rules WHERE user_id=?', [$u]), 'p', 'p'); $g = [];
+    foreach (all('SELECT LOWER(TRIM(payee)) p, category_id c, COUNT(*) n FROM transactions WHERE user_id=? AND payee IS NOT NULL AND payee<>\'\' AND category_id IS NOT NULL AND transfer_id IS NULL AND is_split=0 GROUP BY LOWER(TRIM(payee)), category_id', [$u]) as $x) $g[$x['p']][(int)$x['c']] = (int)$x['n'];
+    $created = 0; $cat = 0;
+    foreach ($g as $p => $by) { $tot = array_sum($by); arsort($by); $c = array_key_first($by); if ($tot < 3 || $by[$c] / $tot < 0.9 || isset($have[$p]) || mb_strlen($p) < 3) continue;
+        insert('rules', ['user_id' => $u, 'match_type' => 'contains', 'pattern' => $p, 'rename_to' => null, 'category_id' => $c, 'tags' => null]); $created++;
+        if ($apply) $cat += q('UPDATE transactions SET category_id=? WHERE user_id=? AND category_id IS NULL AND is_split=0 AND transfer_id IS NULL AND LOWER(TRIM(payee))=?', [$c, $u, $p])->rowCount(); }
+    return ['ok' => true, 'created' => $created, 'categorized' => $cat];
+});
 $r->post('/data/restore', function () {
     $u = uid(); $b = body(); if (($b['app'] ?? '') !== 'FinPlanner' && !isset($b['accounts'])) throw new ApiError('El archivo no es un respaldo de FinPlanner');
     $spec = [ // tabla => [columna FK => tabla padre]

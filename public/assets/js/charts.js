@@ -5,12 +5,12 @@ const nice = (max) => { if (max <= 0) return 1; const p = Math.pow(10, Math.floo
 const short = (c) => { const v = Math.abs(c) / 100; const s = v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + 'k' : v.toFixed(0); return (c < 0 ? '−' : '') + '$' + s.replace('.0', ''); };
 
 /** Grouped bars. series: [{name,color,values[]}], labels[] */
-export function barChart({ labels, series, height = 240, tipFmt = money, width = 700 }) {
+export function barChart({ labels, series, height = 240, tipFmt = money, width = 700, axisFmt = null }) {
   const W = width, H = height, L = 48, R = 8, T = 10, B = 26;
   const max = nice(Math.max(1, ...series.flatMap((s) => s.values))); const iw = W - L - R, ih = H - T - B;
   const gw = iw / labels.length, bw = Math.min(26, (gw * 0.7) / series.length);
   let g = '';
-  for (let i = 0; i <= 4; i++) { const y = T + ih - (ih * i) / 4; g += `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 8}" y="${y + 4}" text-anchor="end">${short((max * i) / 4)}</text>`; }
+  for (let i = 0; i <= 4; i++) { const y = T + ih - (ih * i) / 4; g += `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 8}" y="${y + 4}" text-anchor="end">${axisFmt ? axisFmt((max * i) / 4) : short((max * i) / 4)}</text>`; }
   labels.forEach((lb, i) => {
     const cx = L + gw * i + gw / 2; g += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${esc(lb)}</text>`;
     series.forEach((s, j) => { const h = (s.values[i] / max) * ih; const x = cx - (bw * series.length) / 2 + j * bw + 1; g += `<rect x="${x}" y="${T + ih - h}" width="${bw - 2}" height="${Math.max(h, 0)}" rx="3" fill="${s.colors ? s.colors[i] : s.color}" data-tip="${esc(lb)} · ${esc(s.name)}<br><b>${tipFmt(s.values[i])}</b>"/>`; });
