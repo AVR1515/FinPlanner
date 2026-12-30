@@ -9,7 +9,7 @@ const chip = (v, d = 2) => `<span class="chip ${v < 0 ? 'neg' : v > 0 ? 'pos' : 
 const COL = ['#38bdf8', '#22c55e', '#6366f1', '#f59e0b', '#ec4899', '#14b8a6'];
 const shortLbl = (d) => fmtDate(d, { month: 'short', day: 'numeric' });
 export async function render(el, { sub }) {
-  let tab = TABS.some(([k]) => k === sub[0]) ? sub[0] : 'portfolio', acct = '', range = '1M', q = '';
+  let tab = TABS.some(([k]) => k === sub[0]) ? sub[0] : 'portfolio', acct = '', range = '1M', q = '', mode = localStorage.fp_perf || 'twr';
   const draw = async () => {
     const d = await get('/investments'); const accts = d.accounts; const aname = (id) => accts.find((a) => a.id == id)?.name || '';
     const sel = accts.filter((a) => !acct || a.id == acct); const selIds = new Set(sel.map((a) => a.id));
@@ -38,6 +38,7 @@ export async function render(el, { sub }) {
         <div class="card"><div class="card-head"><h2>Ingresos por dividendos</h2><b class="num pos">${money(d.income)}</b></div></div>`;
     } else if (tab === 'balances' || tab === 'performance') {
       const ids = sel.map((a) => a.id);
+      const irr = tab === 'performance' ? await get(`/investments/irr?range=${range}${acct ? '&account_id=' + acct : ''}`) : null;
       const [tot, ...per] = await Promise.all([get(`/investments/history?range=${range}${acct ? '&account_id=' + acct : ''}`), ...ids.map((id) => get(`/investments/history?range=${range}&account_id=${id}`))]);
       const S = tot.series, last = (a) => (a.length ? a[a.length - 1] : null);
       const bal = sel.reduce((s, a) => s + a.balance, 0);
@@ -52,9 +53,9 @@ export async function render(el, { sub }) {
         const withData = per.map((p, i) => ({ a: sel[i], s: p.series })).filter((x) => x.s.length > 1);
         const ref = (withData.length ? withData : [{ s: S }])[0].s; const lbls = ref.map((x) => shortLbl(x.date));
         const series = (withData.length ? withData : [{ a: { name: 'Total' }, s: S }]).map((x, i) => ({ name: x.a.name, color: COL[i % 6], values: lbls.map((_, k) => x.s[Math.min(k, x.s.length - 1)].twr) }));
-        const today = last(S) ? last(S).r * 100 : 0, per1 = last(S) ? last(S).twr : 0;
-        const rows = sel.map((a, i) => { const s = per[i].series, l = last(s); return `<tr><td><span style="border-left:3px solid ${COL[i % 6]};padding-left:8px"><b>${esc(a.name)}</b></span> ${s.length < 2 ? '<span class="chip warn">Datos insuficientes</span>' : ''}</td><td class="r num">${l ? pct(l.r * 100) : '–'}</td><td class="r num ${l ? moneyCls(l.twr) : ''}">${l && s.length > 1 ? pct(l.twr) : '–'}</td><td class="r num">${money(a.balance)}</td></tr>`; }).join('');
-        body = bar + `<div class="card" style="margin-bottom:18px"><div class="card-head"><div><div class="muted">Rendimiento de hoy</div><b class="num" style="font-size:24px">${today.toFixed(2)}%</b></div><div><div class="muted">Cambio del periodo (TWR)</div><b class="num ${moneyCls(per1)}" style="font-size:24px">${pct(per1)}</b></div><span class="muted" data-tip="Rendimiento ponderado por tiempo: elimina el efecto de tus aportes y retiros. IRR (tasa interna de retorno) llegará más adelante.">${icon('info', 'sm')} TWR</span></div><div class="card-body">${S.length > 1 ? lineChart({ labels: lbls, series, height: 280, width: 900, area: false, fmt: (v) => v.toFixed(1) + '%' }) : '<p class="muted">Sin historial de precios en este periodo.</p>'}</div></div>
+        const today = last(S) ? last(S).r * 100 : 0, per1 = mode === 'irr' ? (irr.total ? irr.total.period : 0) : (last(S) ? last(S).twr : 0);
+        const rows = sel.map((a, i) => { const s = per[i].series, l = last(s); return `<tr><td><span style="border-left:3px solid ${COL[i % 6]};padding-left:8px"><b>${esc(a.name)}</b></span> ${s.length < 2 ? '<span class="chip warn">Datos insuficientes</span>' : ''}</td><td class="r num">${l ? pct(l.r * 100) : '–'}</td><td class="r num ${l ? moneyCls(mode === 'irr' ? (irr.accounts[a.id]?.period || 0) : l.twr) : ''}">${l && s.length > 1 ? (mode === 'irr' ? (irr.accounts[a.id] ? pct(irr.accounts[a.id].period) : '–') : pct(l.twr)) : '–'}</td><td class="r num">${money(a.balance)}</td></tr>`; }).join('');
+        body = bar + `<div class="card" style="margin-bottom:18px"><div class="card-head"><div><div class="muted">Rendimiento de hoy</div><b class="num" style="font-size:24px">${today.toFixed(2)}%</b></div><div><div class="muted">Cambio del periodo (${mode.toUpperCase()})</div><b class="num ${moneyCls(per1)}" style="font-size:24px">${pct(per1)}</b></div><span class="tabs" style="margin:0"><button data-mode="twr" class="${mode === 'twr' ? 'active' : ''}" title="Rendimiento ponderado por tiempo: elimina el efecto de tus aportes y retiros">TWR</button><button data-mode="irr" class="${mode === 'irr' ? 'active' : ''}" title="Tasa interna de retorno: considera cuándo y cuánto aportaste o retiraste">IRR</button></span></span></div><div class="card-body">${S.length > 1 ? lineChart({ labels: lbls, series, height: 280, width: 900, area: false, fmt: (v) => v.toFixed(1) + '%' }) : '<p class="muted">Sin historial de precios en este periodo.</p>'}</div></div>
           <div class="card"><div class="table-wrap"><table class="t"><thead><tr><th>Cuentas</th><th class="r">Día %</th><th class="r">Periodo %</th><th class="r">Saldo hoy</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
       }
     } else {
@@ -65,6 +66,7 @@ export async function render(el, { sub }) {
     }
     el.innerHTML = head + body;
     el.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { tab = b.dataset.t; q = ''; history.replaceState(null, '', '#/investments/' + tab); draw(); }));
+    el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { mode = b.dataset.mode; localStorage.fp_perf = mode; draw(); }));
     el.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => { range = b.dataset.r; draw(); }));
     el.querySelector('#asel')?.addEventListener('change', (e) => { acct = e.target.value; draw(); });
     const hq = el.querySelector('#hq'); if (hq) hq.oninput = () => { q = hq.value; clearTimeout(hq._t); hq._t = setTimeout(async () => { await draw(); const n = el.querySelector('#hq'); n.focus(); n.setSelectionRange(q.length, q.length); }, 250); };

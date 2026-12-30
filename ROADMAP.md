@@ -172,7 +172,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 ## Hito 11 — Seguridad: 2FA y CSP (completado)
 - 2FA TOTP (RFC 6238) con app autenticadora, 8 códigos de recuperación de un solo uso (guardados hasheados), secreto cifrado AES-256-GCM, protección contra reutilización de código y límite de intentos.
 - Content-Security-Policy estricta (script-src 'self', sin CDN), más HSTS (bajo HTTPS), Permissions-Policy, COOP y `Cache-Control: no-store` en la API. Script de tema movido a archivo externo.
-- Pendiente: código QR para configurar la app (hoy clave manual / enlace otpauth).
+- Código QR local para configurar la app autenticadora (generador propio, verificado con un decodificador).
 
 ## Hito 12 — Informes fijos + informes personalizados (completado)
 - Motor `Reports::run` (POST /reports/run): flujo (gastos/ingresos/ambos), agrupar por categoría/subcategoría/beneficiario/etiqueta/cuenta/mes/trimestre/año, filtros (cuentas, categorías, texto, etiquetas, monto mín/máx, transferencias, excluidas), comparación con el periodo anterior, matriz mensual y detalle de transacciones.
@@ -181,3 +181,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 
 ## Hito 13 — Seguimiento de gastos (watchlists) (completado)
 - Seguimientos por categorías, beneficiarios (`A|B`) y etiquetas: promedio mensual, año a la fecha, gastado este mes y proyectado; detalle con barras por mes, desglose y actividad. Los valores bursátiles pasan a la pestaña «Valores».
+
+## Hito 14 — IRR, QR de 2FA y exportación de seguimientos (completado)
+- Rendimiento: interruptor TWR/IRR (IRR por periodo con flujos reales de compras, ventas y dividendos).
+- Generador de QR local (`assets/js/qr.js`) en la activación de 2FA; CSV en el detalle de cada seguimiento de gastos.

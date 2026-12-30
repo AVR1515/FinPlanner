@@ -133,6 +133,20 @@ class Finance {
         if ($out) { $base = $out[0]['idx']; foreach ($out as &$o) { $o['twr'] = round(($o['idx'] / $base - 1) * 100, 3); unset($o['idx']); } unset($o); }
         return $out;
     }
+    /** Rendimiento ponderado por dinero (IRR) del periodo: tasa diaria que iguala flujos y valor final; devuelve % del periodo. */
+    public static function irr(int $uid, string $from, ?int $account = null): ?array {
+        $h = self::portfolioHistory($uid, $from, $account); if (count($h) < 2) return null;
+        $d0 = $h[0]['date']; $d1 = $h[count($h) - 1]['date']; $v0 = $h[0]['value']; $v1 = $h[count($h) - 1]['value'];
+        $sql = 'SELECT date, action, amount FROM investment_tx WHERE user_id=? AND date>? AND date<=? AND action IN (\'buy\',\'sell\',\'div\',\'add\',\'remove\')'; $p = [$uid, $d0, $d1];
+        if ($account) { $sql .= ' AND account_id=?'; $p[] = $account; }
+        $day = fn($d) => (int)((strtotime($d) - strtotime($d0)) / 86400); $cf = [[0, -$v0]];
+        foreach (all($sql, $p) as $t) { $a = abs((int)$t['amount']); $cf[] = [$day($t['date']), in_array($t['action'], ['buy', 'add']) ? -$a : $a]; }
+        $n = max(1, $day($d1)); $cf[] = [$n, $v1];
+        $f = function (float $r) use ($cf) { $s = 0.0; foreach ($cf as [$t, $v]) $s += $v / pow(1 + $r, $t); return $s; };
+        $lo = -0.2; $hi = 0.2; if ($f($lo) * $f($hi) > 0) return null;
+        for ($i = 0; $i < 80; $i++) { $m = ($lo + $hi) / 2; if ($f($lo) * $f($m) <= 0) $hi = $m; else $lo = $m; }
+        $r = ($lo + $hi) / 2; return ['period' => round((pow(1 + $r, $n) - 1) * 100, 3), 'days' => $n];
+    }
     public static function holdingsValueByAccount(int $uid): array {
         $r = []; foreach (self::positions($uid) as $p) $r[$p['account_id']] = ($r[$p['account_id']] ?? 0) + $p['value']; return $r;
     }

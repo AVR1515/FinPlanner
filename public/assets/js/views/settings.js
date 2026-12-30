@@ -1,3 +1,4 @@
+import { qrSvg } from '../qr.js';
 import { state, get, post, put, del, api, esc, icon, money, fmtDate, modal, toast, confirmBox, formData, empty, catOptions, catById, accountOptions, download, applyTheme, refreshState, loading } from '../core.js';
 
 const TABS = [['general', 'General', 'settings'], ['categories', 'Categorías', 'tag'], ['rules', 'Reglas', 'filter'], ['import', 'Importar', 'upload'], ['connections', 'Conexiones bancarias', 'link'], ['quotes', 'Cotizaciones', 'candlestick-chart'], ['ai', 'Inteligencia artificial', 'sparkles'], ['data', 'Datos y respaldo', 'shield-check']];
@@ -25,7 +26,7 @@ export async function render(el, { sub }) {
       tfa.querySelector('#tf-on')?.addEventListener('click', async () => {
         try {
           const r = await post('/auth/2fa/setup'); const sec = r.secret.match(/.{1,4}/g).join(' ');
-          tfa.innerHTML = `<h2 style="margin-bottom:6px">Configura tu app autenticadora</h2><p class="sub">1. En tu app, añade una cuenta nueva con la clave manual (tipo "basada en tiempo"):</p><div class="card pad" style="margin:10px 0;font-family:ui-monospace,monospace;font-size:18px;letter-spacing:.08em;user-select:all;text-align:center">${esc(sec)}</div><p class="sub" style="margin-bottom:12px">En un móvil también puedes <a href="${esc(r.uri)}">abrirla directamente en tu app</a>.</p>
+          tfa.innerHTML = `<h2 style="margin-bottom:6px">Configura tu app autenticadora</h2><p class="sub">1. Escanea este código QR con tu app autenticadora:</p><div style="display:grid;place-items:center;margin:10px 0">${qrSvg(r.uri, 200)}</div><p class="sub">¿No puedes escanear? Añade una cuenta nueva con esta clave manual (tipo "basada en tiempo"):</p><div class="card pad" style="margin:10px 0;font-family:ui-monospace,monospace;font-size:18px;letter-spacing:.08em;user-select:all;text-align:center">${esc(sec)}</div><p class="sub" style="margin-bottom:12px">En un móvil también puedes <a href="${esc(r.uri)}">abrirla directamente en tu app</a>.</p>
             <p class="sub">2. Escribe el código de 6 dígitos que muestra la app:</p><form id="tf-en" style="display:flex;gap:10px;margin-top:8px"><input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" required style="max-width:180px"><button class="btn primary" type="submit">Confirmar y activar</button><button class="btn" type="button" id="tf-cancel">Cancelar</button></form>`;
           tfa.querySelector('#tf-cancel').onclick = drawTfa;
           tfa.querySelector('#tf-en').onsubmit = async (e) => { e.preventDefault(); try { const x = await post('/auth/2fa/enable', { code: new FormData(e.target).get('code') }); state.user.totp_enabled = 1;

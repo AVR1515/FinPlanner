@@ -292,6 +292,13 @@ $r->get('/investments/history', function () {
     $a = !empty($_GET['account_id']) ? (int)$_GET['account_id'] : null;
     return ['range' => $r, 'series' => Finance::portfolioHistory(uid(), $from, $a)];
 });
+$r->get('/investments/irr', function () {
+    $d = ['1W' => 7, '1M' => 30, '3M' => 90, '6M' => 180, '1Y' => 365, '5Y' => 1825]; $rg = $_GET['range'] ?? '3M'; $u = uid();
+    $from = isset($d[$rg]) ? date('Y-m-d', strtotime('-' . $d[$rg] . ' days')) : ($rg === 'YTD' ? date('Y-01-01') : '0000-00-00');
+    $out = ['total' => Finance::irr($u, $from, !empty($_GET['account_id']) ? (int)$_GET['account_id'] : null), 'accounts' => []];
+    foreach (all("SELECT id FROM accounts WHERE user_id=? AND type IN ('investment','retirement')", [$u]) as $a) $out['accounts'][$a['id']] = Finance::irr($u, $from, (int)$a['id']);
+    return $out;
+});
 $r->get('/investments', function () {
     $u = uid(); $pos = Finance::positions($u); $accts = array_values(array_filter(Finance::balances($u), fn($a) => in_array($a['type'], ['investment', 'retirement'])));
     $alloc = []; foreach ($pos as $p) $alloc[$p['type']] = ($alloc[$p['type']] ?? 0) + $p['value'];
