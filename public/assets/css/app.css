@@ -198,3 +198,8 @@ a.tile:hover { border-color: var(--accent); }
 
 .card-head a { white-space: nowrap; }
 .toolbar .search { flex: none; } .toolbar .search input.input { width: 100%; }
+
+.ask-ai { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; margin-right: 4px; }
+.fab-ai { position: fixed; right: 24px; bottom: 24px; width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; display: grid; place-items: center; box-shadow: 0 6px 20px rgba(99, 102, 241, .45); z-index: 40; }
+.fab-ai:hover { transform: scale(1.06); } .fab-ai .icon { width: 24px; height: 24px; }
+@media (max-width: 700px) { .fab-ai { right: 14px; bottom: 14px; width: 46px; height: 46px; } }

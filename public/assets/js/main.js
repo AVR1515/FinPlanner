@@ -49,9 +49,9 @@ function renderShell() {
     <button class="btn ghost icon-only sm" id="logout" title="Cerrar sesión" aria-label="Cerrar sesión">${icon('log-out')}</button></div></aside>
     <div class="main"><header class="topbar"><button class="btn ghost icon-only menu-btn" id="menu" aria-label="Menú">${icon('menu')}</button>
       <div class="search">${icon('search', 'sm')}<input class="input" id="gsearch" placeholder="Buscar transacciones…" aria-label="Buscar"></div><div class="spacer"></div>
-      <button class="btn ghost icon-only bell" id="bell" title="Notificaciones" aria-label="Notificaciones">${icon('bell')}</button><button class="btn ghost icon-only" id="theme" title="Cambiar tema" aria-label="Cambiar tema">${icon('moon')}</button>
+      <a class="btn ask-ai" href="#/ai">${icon('sparkles', 'sm')}<span class="hide-m">Preguntar a la IA</span></a><button class="btn ghost icon-only bell" id="bell" title="Notificaciones" aria-label="Notificaciones">${icon('bell')}</button><button class="btn ghost icon-only" id="theme" title="Cambiar tema" aria-label="Cambiar tema">${icon('moon')}</button>
       <button class="btn primary" id="addtx">${icon('plus', 'sm')}<span class="hide-m">Nueva transacción</span></button></header>
-      <main class="content" id="view"></main></div></div>`;
+      <main class="content" id="view"></main></div><a class="fab-ai" href="#/ai" title="Preguntar a la IA" aria-label="Preguntar a la IA">${icon('sparkles')}</a></div>`;
   $('#logout').onclick = async () => { await post('/auth/logout'); location.hash = ''; location.reload(); };
   $('#menu').onclick = () => $('#sidebar').classList.toggle('open');
   $('#sidebar').addEventListener('click', (e) => { if (e.target.closest('a')) $('#sidebar').classList.remove('open'); });
