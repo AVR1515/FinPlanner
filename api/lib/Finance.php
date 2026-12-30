@@ -106,21 +106,31 @@ class Finance {
         if ($ex) q('UPDATE security_prices SET price=? WHERE id=?', [$price, $ex]); else insert('security_prices', ['security_id' => $secId, 'date' => $date, 'price' => $price]);
     }
     /** Portfolio market value per date = shares held × last known price. */
-    public static function portfolioHistory(int $uid, string $from = '0000-00-00'): array {
-        $txs = all('SELECT security_id, date, action, quantity FROM investment_tx WHERE user_id=? AND security_id IS NOT NULL ORDER BY date, id', [$uid]); if (!$txs) return [];
+    /** Valor del portafolio por día y rendimiento diario (TWR, sin efecto de aportes): r = Σ q_prev·Δprecio / Σ q_prev·precio_prev */
+    public static function portfolioHistory(int $uid, string $from = '0000-00-00', ?int $account = null): array {
+        $sql = 'SELECT security_id, date, action, quantity FROM investment_tx WHERE user_id=? AND security_id IS NOT NULL'; $pa = [$uid];
+        if ($account) { $sql .= ' AND account_id=?'; $pa[] = $account; }
+        $txs = all($sql . ' ORDER BY date, id', $pa); if (!$txs) return [];
         $ids = array_unique(array_column($txs, 'security_id')); $prices = []; $dates = [];
-        foreach ($ids as $id) foreach (all('SELECT date, price FROM security_prices WHERE security_id=? ORDER BY date', [$id]) as $r) { $prices[$id][] = [$r['date'], (int)$r['price']]; if ($r['date'] >= $from) $dates[$r['date']] = 1; }
+        foreach ($ids as $id) foreach (all('SELECT date, price FROM security_prices WHERE security_id=? ORDER BY date', [$id]) as $r) { $prices[$id][] = [$r['date'], (int)$r['price']]; $dates[$r['date']] = 1; }
         ksort($dates); $out = [];
         $by = []; foreach ($txs as $t) $by[$t['security_id']][] = $t;
+        $prevQ = []; $prevP = []; $cum = 1.0; $started = false;
         foreach (array_keys($dates) as $d) {
-            $total = 0;
+            $total = 0.0; $num = 0.0; $den = 0.0; $curQ = []; $curP = [];
             foreach ($by as $sid => $list) {
-                $q = 0.0; foreach ($list as $t) { if ($t['date'] > $d) break; $x = (float)$t['quantity']; if (in_array($t['action'], ['buy', 'reinvest', 'add'])) $q += $x; elseif (in_array($t['action'], ['sell', 'remove'])) $q -= $x; elseif ($t['action'] === 'split' && $x > 0) $q *= $x; }
-                if ($q < 1e-9) continue; $pr = 0; foreach ($prices[$sid] ?? [] as [$pd, $pp]) { if ($pd > $d) break; $pr = $pp; }
-                $total += $q * $pr;
+                $q = 0.0; foreach ($list as $t) { if ($t['date'] > $d) break; $x = (float)$t['quantity']; if (in_array($t['action'], ['buy', 'reinvest', 'add'])) $q += $x; elseif (in_array($t['action'], ['sell', 'remove'])) $q -= $x; }
+                $pr = 0; foreach ($prices[$sid] ?? [] as [$pd, $pp]) { if ($pd > $d) break; $pr = $pp; }
+                $curQ[$sid] = $q; $curP[$sid] = $pr;
+                if (isset($prevQ[$sid]) && $prevQ[$sid] > 1e-9 && $prevP[$sid] > 0) { $num += $prevQ[$sid] * ($pr - $prevP[$sid]); $den += $prevQ[$sid] * $prevP[$sid]; }
+                if ($q >= 1e-9) $total += $q * $pr;
             }
-            if ($total > 0) $out[] = ['date' => $d, 'value' => (int)round($total)];
+            $r = $den > 0 ? $num / $den : 0.0; $prevQ = $curQ; $prevP = $curP;
+            if ($total <= 0) continue;
+            if ($started) $cum *= (1 + $r); $started = true;
+            if ($d >= $from) $out[] = ['date' => $d, 'value' => (int)round($total), 'r' => round($r, 6), 'idx' => $cum];
         }
+        if ($out) { $base = $out[0]['idx']; foreach ($out as &$o) { $o['twr'] = round(($o['idx'] / $base - 1) * 100, 3); unset($o['idx']); } unset($o); }
         return $out;
     }
     public static function holdingsValueByAccount(int $uid): array {

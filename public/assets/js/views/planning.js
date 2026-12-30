@@ -1,7 +1,7 @@
-import { get, state, esc, icon, money, toCents, toDollars, formData } from '../core.js';
-import { lineChart, barChart } from '../charts.js';
+import { get, post, state, esc, icon, money, toCents, toDollars, formData, fmtDate, today, modal } from '../core.js';
+import { lineChart, barChart, scoreGauge } from '../charts.js';
 
-const TABS = [['retire', 'Jubilación'], ['debt', 'Pago de deudas'], ['loan', 'Préstamo / hipoteca'], ['grow', 'Ahorro e interés compuesto'], ['fire', 'Independencia financiera']];
+const TABS = [['retire', 'Jubilación'], ['credit', 'Puntaje de crédito'], ['debt', 'Pago de deudas'], ['loan', 'Préstamo / hipoteca'], ['grow', 'Ahorro e interés compuesto'], ['fire', 'Independencia financiera']];
 const store = (k, d) => ({ ...d, ...(JSON.parse(localStorage.getItem('fp_plan_' + k) || '{}')) });
 const save = (k, v) => localStorage.setItem('fp_plan_' + k, JSON.stringify(v));
 const num = (v) => parseFloat(v) || 0;
@@ -14,7 +14,7 @@ export async function render(el, { sub }) {
   const draw = () => {
     el.innerHTML = `<div class="page-head"><div><h1>Herramientas de planificación</h1><p>Proyecta tu futuro con escenarios "¿qué pasaría si…?"</p></div></div><div class="tabs" style="margin-bottom:18px">${TABS.map(([k, l]) => `<button data-t="${k}" class="${tab === k ? 'active' : ''}">${l}</button>`).join('')}</div><div id="tool"></div>`;
     el.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { tab = b.dataset.t; history.replaceState(null, '', '#/planning/' + tab); draw(); }));
-    ({ retire, debt, loan, grow, fire })[tab](el.querySelector('#tool'));
+    ({ retire, credit, debt, loan, grow, fire })[tab](el.querySelector('#tool'));
   };
 
   function layout(t, formHtml, key, compute) {
@@ -25,19 +25,48 @@ export async function render(el, { sub }) {
   }
 
   function retire(t) {
-    const d = store('retire', { age: 35, retire: 65, life: 90, saved: Math.round(inv / 100), monthly: 1200, ret: 6.5, infl: 2.5, spend: 5000, ss: 2000 });
-    layout(t, field('Edad actual', 'age', d.age) + field('Edad de jubilación', 'retire', d.retire) + field('Esperanza de vida', 'life', d.life) + field('Ahorros actuales ($)', 'saved', d.saved, 'Inicia con tus cuentas de inversión y jubilación.') + field('Aporte mensual ($)', 'monthly', d.monthly) + field('Rendimiento anual (%)', 'ret', d.ret) + field('Inflación (%)', 'infl', d.infl) + field('Gasto mensual deseado en jubilación ($ de hoy)', 'spend', d.spend) + field('Seguro Social / pensión mensual ($ de hoy)', 'ss', d.ss), 'retire', (out, v) => {
-      const age = num(v.age), ret = num(v.retire), life = num(v.life), r = num(v.ret) / 100, inf = num(v.infl) / 100; const yrsTo = Math.max(0, ret - age); const real = (1 + r) / (1 + inf) - 1;
-      let bal = num(v.saved); const labels = [], vals = [], lab0 = []; const mr = Math.pow(1 + real, 1 / 12) - 1;
-      for (let y = 0; y <= life - age; y++) { labels.push(age + y); vals.push(Math.round(bal * 100)); if (y < yrsTo) { for (let m = 0; m < 12; m++) bal = bal * (1 + mr) + num(v.monthly); } else { const need = Math.max(0, num(v.spend) - num(v.ss)) * 12; for (let m = 0; m < 12; m++) bal = bal * (1 + mr) - need / 12; } }
-      const atRet = vals[Math.min(yrsTo, vals.length - 1)] / 100; const need = Math.max(0, num(v.spend) - num(v.ss)) * 12; const target = need / 0.04; const ok = vals[vals.length - 1] >= 0; const runout = vals.findIndex((x, i) => i > yrsTo && x < 0);
-      const gap = Math.max(0, target - atRet); const monthsLeft = yrsTo * 12; const extra = monthsLeft ? gap / (((Math.pow(1 + mr, monthsLeft) - 1) / mr) || monthsLeft) : 0;
-      out.innerHTML = `<div class="grid g3" style="margin-bottom:18px">${stat('Ahorro al jubilarte (en $ de hoy)', money(atRet * 100, { round: true }), '', `a los ${ret} años`)}${stat('Necesitas (regla del 4%)', money(target * 100, { round: true }))}${stat('Estado', ok ? 'En camino ✓' : 'Déficit', ok ? 'pos' : 'neg', ok ? `Tu dinero dura hasta los ${life}` : `Se agota a los ${age + runout}`)}</div>
-      <div class="card"><div class="card-head"><h2>Proyección de tu patrimonio de jubilación</h2><span class="muted">Valores en dólares de hoy</span></div><div class="card-body">${lineChart({ labels, series: [{ name: 'Saldo', color: '#4f46e5', values: vals }], height: 300 })}</div></div>
-      ${gap > 0 ? `<div class="alert warn" style="margin-top:14px">${icon('info', 'sm')}<span>Para alcanzar la meta necesitas ahorrar unos <b>${money(Math.round(extra * 100), { round: true })}</b> más cada mes.</span></div>` : `<div class="alert info" style="margin-top:14px">${icon('check', 'sm')}<span>Con estos supuestos superas la cantidad necesaria.</span></div>`}`;
+    const mode = localStorage.getItem('fp_plan_retmode') || 'basic'; const adv = mode === 'advanced';
+    const d = store('retire2', { age: 35, taxable: Math.round(inv / 100), deferred: 0, ctax: 4800, cdef: 0, incr: 0, retire: 65, life: 90, spend: 30000, ss: 0, ret: 6.5, infl: 2.5, real: '' });
+    const tog = `<div class="tabs" style="margin-bottom:14px"><button type="button" data-mode="basic" class="${adv ? '' : 'active'}">Básico</button><button type="button" data-mode="advanced" class="${adv ? 'active' : ''}">Avanzado</button></div>`;
+    const form = tog + `<h3 style="margin:6px 0 8px">Datos actuales</h3>` + field('Edad', 'age', d.age) + field(adv ? 'Saldo ya gravado ($)' : 'Saldo de inversiones ($)', 'taxable', d.taxable, 'Inicia con tus cuentas de inversión y jubilación.') + (adv ? field('Saldo con impuestos diferidos ($)', 'deferred', d.deferred) : '')
+      + `<h3 style="margin:12px 0 8px">Aportes</h3>` + field(adv ? 'Aportes anuales gravables ($)' : 'Aporte anual ($)', 'ctax', d.ctax) + (adv ? field('Aportes anuales con impuestos diferidos ($)', 'cdef', d.cdef) + field('Aumento anual esperado de aportes (%)', 'incr', d.incr) : '')
+      + `<h3 style="margin:12px 0 8px">Jubilación</h3>` + field('Edad de jubilación', 'retire', d.retire) + field('Esperanza de vida', 'life', d.life) + field('Gastos anuales de vida ($ de hoy)', 'spend', d.spend) + (adv ? field('Seguro Social / pensión anual ($ de hoy)', 'ss', d.ss) + field('Rendimiento esperado anual (%)', 'ret', d.ret) + field('Inflación (%)', 'infl', d.infl) : '')
+      + `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" name="real" ${d.real ? 'checked' : ''}> Mostrar en dólares ajustados por inflación</label>`;
+    layout(t, form, 'retire2', (out, v) => {
+      const age = num(v.age), ret = num(v.retire), life = Math.max(num(v.life), ret + 1), infl = num(v.infl ?? 2.5) / 100, rr = (adv ? num(v.ret) : 6.5) / 100, inflX = adv ? infl : 0.025;
+      const run = (rate) => { let bal = num(v.taxable) + (adv ? num(v.deferred) : 0), c = num(v.ctax) + (adv ? num(v.cdef) : 0); const out = []; for (let a = age; a <= life; a++) { const n = a - age; out.push(v.real ? bal / Math.pow(1 + inflX, n) : bal); if (a < ret) { bal = bal * (1 + rate) + c; c *= 1 + (adv ? num(v.incr) : 0) / 100; } else { const need = Math.max(0, num(v.spend) * Math.pow(1 + inflX, a - age) - (adv ? num(v.ss) * Math.pow(1 + inflX, a - age) : 0)); bal = Math.max(0, bal * (1 + rate) - need); } } return out; };
+      const mid = run(rr), hi = run(rr + 0.02), lo = run(Math.max(0, rr - 0.02)); const ages = mid.map((_, i) => age + i);
+      const atRet = mid[Math.min(ret - age, mid.length - 1)], runout = mid.findIndex((x, i) => age + i > ret && x <= 0); const ok = runout < 0;
+      const W = 900, H = 360, L = 62, R = 14, T = 16, B = 34, mx = Math.max(1, ...hi) * 1.05; const X = (a) => L + ((a - age) / (life - age)) * (W - L - R), Y = (v) => T + (H - T - B) * (1 - v / mx);
+      const path = (arr) => arr.map((v, i) => (i ? 'L' : 'M') + X(age + i).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
+      const sh = (v) => (v >= 1e6 ? '$' + (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? '$' + Math.round(v / 1e3) + 'K' : '$' + Math.round(v));
+      let g = ''; for (let i = 0; i <= 4; i++) { const v = (mx * i) / 4; g += `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${sh(v)}</text>`; }
+      const st = Math.max(5, Math.ceil((life - age) / 8 / 5) * 5); for (let a = Math.ceil(age / 5) * 5; a <= life; a += st) g += `<text x="${X(a)}" y="${H - 12}" text-anchor="middle">${a}</text>`;
+      g += `<path d="${path(hi)} L${X(life)} ${Y(0)} L${X(age)} ${Y(0)} Z" fill="#6366f1" opacity=".12"/><path d="${path(mid)} L${X(life)} ${Y(0)} L${X(age)} ${Y(0)} Z" fill="#6366f1" opacity=".25"/>`
+        + `<path d="${path(hi)}" fill="none" stroke="#6366f1" stroke-width="2" stroke-dasharray="6 5"/><path d="${path(lo)}" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 5"/><path d="${path(mid)}" fill="none" stroke="#4f46e5" stroke-width="2.6"/>`
+        + `<line x1="${X(ret)}" x2="${X(ret)}" y1="${T}" y2="${H - B}" stroke="#22c55e" stroke-width="2.5"/><text x="${X(ret)}" y="${T + 12}" text-anchor="middle" style="fill:#22c55e;font-weight:700">Año de jubilación (${ret})</text>`;
+      out.innerHTML = `<div class="grid g3" style="margin-bottom:18px">${stat('Saldo al jubilarte', money(Math.round(atRet * 100), { round: true }), '', `a los ${ret} años${v.real ? ' · $ de hoy' : ''}`)}${stat('Estimado alto / bajo', money(Math.round(hi[Math.min(ret - age, hi.length - 1)] * 100), { round: true }), '', 'bajo: ' + money(Math.round(lo[Math.min(ret - age, lo.length - 1)] * 100), { round: true }))}${stat('Estado', ok ? 'En camino ✓' : 'Déficit', ok ? 'pos' : 'neg', ok ? `Alcanza hasta los ${life}` : `Se agota a los ${age + runout}`)}</div>
+        <div class="card"><div class="card-head"><h2>Proyecciones de jubilación</h2><span class="muted">${icon('info', 'sm')} <span style="color:#4f46e5">■</span> Esperado · <span style="color:#6366f1">╌</span> Alto (+2%) · <span style="color:#94a3b8">╌</span> Bajo (−2%)</span></div><div class="card-body"><svg class="chart" viewBox="0 0 ${W} ${H}">${g}</svg><p class="muted" style="margin-top:8px">Herramienta de estimación aproximada; no debe usarse como única base para decisiones de jubilación. Los impuestos no se modelan.</p></div></div>`;
     });
+    t.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { localStorage.setItem('fp_plan_retmode', b.dataset.mode); draw(); }));
   }
-
+  async function credit(t) {
+    let list = await get('/credit-scores'), cur; list.sort((a, b) => a.date.localeCompare(b.date)); cur = list[list.length - 1]; let view = 'score';
+    const tier = (s) => (s >= 781 ? ['Excelente', 'pos', 'Vas en la cima. ¡Sigue así!', 'Tu deuda total es baja comparada con tu crédito disponible.', 'Tu historial de pagos es consistente.'] : s >= 661 ? ['Bueno', 'pos', 'Buen puntaje: pequeños ajustes pueden llevarlo a excelente.', 'Mantén el uso de tus tarjetas por debajo del 30% del límite.', 'Paga siempre a tiempo para seguir mejorando.'] : s >= 601 ? ['Regular', '', 'Hay margen de mejora con hábitos constantes.', 'Reduce saldos de tarjetas para mejorar tu uso del crédito.', 'Evita pagos atrasados: son lo que más pesa.'] : ['Deficiente', 'neg', 'Tu puntaje necesita atención.', 'Baja tus saldos y evita nuevas deudas.', 'Ponte al día con pagos atrasados.']);
+    const ing = [['Historial de pagos', '35%', 'Pagar a tiempo es lo más importante.'], ['Uso del crédito', '30%', 'Saldo vs. límite. Idealmente por debajo del 30%.'], ['Antigüedad crediticia', '15%', 'Cuanto más antiguas tus cuentas, mejor.'], ['Mezcla de crédito', '10%', 'Tarjetas, préstamos e hipotecas.'], ['Consultas nuevas', '10%', 'Muchas solicitudes seguidas bajan el puntaje.']];
+    const show = () => {
+      const T = cur ? tier(cur.score) : null; const rec = list.map((x) => x);
+      t.innerHTML = `<div class="card pad" style="margin-bottom:18px"><div class="actions" style="justify-content:space-between"><div class="tabs" style="margin:0"><button data-cv="score" class="${view === 'score' ? 'active' : ''}">Puntaje</button><button data-cv="hist" class="${view === 'hist' ? 'active' : ''}">Historial</button></div><button class="btn primary" id="addcs">${icon('plus', 'sm')} Registrar puntaje</button></div>
+        ${view === 'hist' ? (list.length > 1 ? lineChart({ labels: list.map((x) => x.date.slice(5)), series: [{ name: 'Puntaje', color: '#6366f1', values: list.map((x) => x.score) }], height: 260, width: 900, zoom: true, fmt: (v) => Math.round(v) }) : '<p class="muted" style="padding:30px;text-align:center">Registra al menos dos puntajes para ver el historial.</p>')
+        : cur ? `<div style="text-align:center;padding:10px 0">${scoreGauge({ value: cur.score, min: 350, max: 850, size: 380 })}<div style="margin-top:-6px"><span class="chip ${T[1]}" style="font-size:15px;padding:4px 14px">${T[0]}</span></div><p class="muted" style="margin-top:8px">Actualizado el ${fmtDate(cur.date)}${cur.source ? ' · ' + esc(cur.source) : ''}</p></div>
+          <div class="grid g3" style="margin-top:14px"><div class="card pad"><b>Sobre tu puntaje</b><p class="sub" style="margin-top:6px">${T[2]}</p></div><div class="card pad"><b>Uso del crédito</b><p class="sub" style="margin-top:6px">${T[3]}</p></div><div class="card pad"><b>Historial de pagos</b><p class="sub" style="margin-top:6px">${T[4]}</p></div></div>`
+        : `<div style="text-align:center;padding:40px 10px"><p class="sub">Aún no has registrado tu puntaje. Consúltalo con tu banco o con un buró de crédito y regístralo aquí para seguir su evolución.</p></div>`}</div>
+        <h2 style="margin:6px 0 12px">Ingredientes del puntaje</h2><div class="grid g3">${ing.map(([n, p, x]) => `<div class="card pad"><div class="actions" style="justify-content:space-between"><b>${n}</b><span class="chip">${p}</span></div><p class="sub" style="margin-top:6px">${x}</p></div>`).join('')}</div>`;
+      t.querySelectorAll('[data-cv]').forEach((b) => (b.onclick = () => { view = b.dataset.cv; show(); }));
+      t.querySelector('#addcs').onclick = () => { const m = modal({ title: 'Registrar puntaje', body: `<form id="csf"><div class="row c2"><label class="field"><span>Puntaje (300–850)</span><input class="input num" name="score" type="number" min="300" max="850" required></label><label class="field"><span>Fecha</span><input class="input" type="date" name="date" value="${today()}"></label></div><label class="field"><span>Fuente</span><input class="input" name="source" placeholder="Equifax / VantageScore, banco…"></label></form>`, foot: `<button class="btn" data-close>Cancelar</button><button class="btn primary" id="save">Guardar</button>` }); m.$('#save').onclick = async () => { const f = formData(m.$('#csf')); if (!f.score) return; await post('/credit-scores', { score: +f.score, date: f.date, source: f.source }); m.close(); list = await get('/credit-scores'); list.sort((a, b) => a.date.localeCompare(b.date)); cur = list[list.length - 1]; show(); }; };
+    };
+    show();
+  }
   function simulate(list, extra, strategy) {
     const ds = list.map((x) => ({ ...x })); let month = 0, interest = 0; const hist = [ds.reduce((s, x) => s + x.bal, 0)]; const order = [];
     while (ds.some((x) => x.bal > 0.005) && month < 600) {

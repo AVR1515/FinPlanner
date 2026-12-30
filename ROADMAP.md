@@ -162,3 +162,9 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 ## Hito 9 — Barra superior y riel lateral (completado)
 - Iconos de Ayuda (guía + atajos de teclado), Ajustes y avatar con menú de cuenta (ajustes, IA, datos, ayuda, cerrar sesión).
 - Menú lateral contraíble a riel de iconos (persistente, con tooltips). Atajos: `/`, `n`, `g`+letra, `[`, `?`.
+
+## Hito 10 — Facturas, Planificación, Inversiones y Metas (completado)
+- Facturas e ingresos: Resumen (lista/calendario, rango, resumen, recordatorios, vencidas), Flujo de efectivo (proyección por cuenta), Todas las series (filtros, sugeridas, ⋮), Reembolsos.
+- Planificación: Jubilación Básico/Avanzado (alto/esperado/bajo, ajuste por inflación) y Puntaje de crédito (registro manual, historial).
+- Inversiones: Portafolio, Saldos, Rendimiento (TWR) y Transacciones; historial por cuenta; rangos 1S–5A/YTD.
+- Metas: estado vacío con ilustración.

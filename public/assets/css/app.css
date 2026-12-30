@@ -245,3 +245,4 @@ a.tile:hover { border-color: var(--accent); }
 .fp-menu a:hover, .fp-menu button:hover { background: var(--surface-2); } .fp-menu .danger-t { color: var(--neg); }
 .help h3 { margin: 16px 0 8px; font-size: 15px; } .help h3:first-child { margin-top: 0; } .help ol, .help ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--text-2); }
 .help .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; color: var(--text-2); } kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; font: 600 12px/18px 'Inter', sans-serif; background: var(--surface-2); color: var(--text); }
+.chip{white-space:nowrap}.t td.nm{max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

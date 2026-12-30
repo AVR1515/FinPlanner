@@ -18,14 +18,14 @@ export function barChart({ labels, series, height = 240, tipFmt = money, width =
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">${g}</svg>`;
 }
 /** Area/line chart. points: [{label,value}] ; series for multiple lines */
-export function lineChart({ labels, series, height = 240, area = true, width = 700, zoom = false }) {
+export function lineChart({ labels, series, height = 240, area = true, width = 700, zoom = false, fmt = null }) {
   const W = width, H = height, L = 52, R = 10, T = 12, B = 26; const all = series.flatMap((s) => s.values);
   let min = Math.min(0, ...all), max = Math.max(1, ...all); if (min < 0) min = -nice(-min); max = nice(max); if (min === max) max = min + 1;
   if (zoom) { const lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * 0.18 || Math.abs(hi) * 0.01 || 1; min = lo - pad; max = hi + pad; }
   const iw = W - L - R, ih = H - T - B; const n = Math.max(1, labels.length - 1);
   const X = (i) => L + (iw * i) / n, Y = (v) => T + ih - ((v - min) / (max - min)) * ih;
   let g = '';
-  for (let i = 0; i <= 4; i++) { const v = min + ((max - min) * i) / 4; const y = Y(v); g += `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 8}" y="${y + 4}" text-anchor="end">${short(v)}</text>`; }
+  for (let i = 0; i <= 4; i++) { const v = min + ((max - min) * i) / 4; const y = Y(v); g += `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 8}" y="${y + 4}" text-anchor="end">${fmt ? fmt(v) : short(v)}</text>`; }
   const step = Math.ceil(labels.length / (W < 450 ? 4 : 8)); labels.forEach((lb, i) => { if (i % step === 0 || (i === labels.length - 1 && (i % step) > step * 0.6)) g += `<text x="${X(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'}">${esc(lb)}</text>`; });
   const id = 'g' + Math.random().toString(36).slice(2, 7);
   series.forEach((s, k) => {
@@ -33,7 +33,7 @@ export function lineChart({ labels, series, height = 240, area = true, width = 7
     if (area && k === 0) g += `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".28"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/></linearGradient></defs><path d="${d} L${X(s.values.length - 1)} ${T + ih} L${X(0)} ${T + ih} Z" fill="url(#${id})"/>`;
     g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" ${s.dash ? 'stroke-dasharray="6 5"' : ''}/>`;
   });
-  labels.forEach((lb, i) => { const tipTxt = esc(lb) + series.map((s) => `<br>${esc(s.name)}: <b>${money(s.values[i])}</b>`).join(''); g += `<rect x="${X(i) - iw / n / 2}" y="${T}" width="${iw / n}" height="${ih}" fill="transparent" data-tip="${tipTxt}"/>`; });
+  labels.forEach((lb, i) => { const tipTxt = esc(lb) + series.map((s) => `<br>${esc(s.name)}: <b>${fmt ? fmt(s.values[i]) : money(s.values[i])}</b>`).join(''); g += `<rect x="${X(i) - iw / n / 2}" y="${T}" width="${iw / n}" height="${ih}" fill="transparent" data-tip="${tipTxt}"/>`; });
   const last = series[0].values.length - 1; g += `<circle cx="${X(last)}" cy="${Y(series[0].values[last])}" r="4" fill="${series[0].color}" stroke="var(--surface)" stroke-width="2"/>`;
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">${g}</svg>`;
 }

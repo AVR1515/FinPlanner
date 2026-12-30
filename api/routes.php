@@ -65,6 +65,8 @@ function crud(Router $r, string $path, string $table, array $fields, string $ord
 crud($r, '/rules', 'rules', ['match_type' => 's', 'pattern' => 's', 'rename_to' => 's', 'category_id' => 'i', 'tags' => 's']);
 crud($r, '/goals', 'goals', ['name' => 's', 'kind' => 's', 'target' => 'm', 'current' => 'm', 'account_id' => 'i', 'target_date' => 's', 'monthly' => 'm', 'color' => 's'], 'id', ['created' => true]);
 crud($r, '/recurring', 'recurring', ['kind' => 's', 'name' => 's', 'amount' => 'm', 'frequency' => 's', 'next_date' => 's', 'account_id' => 'i', 'category_id' => 'i', 'autopay' => 'b', 'active' => 'b'], 'next_date');
+crud($r, '/refunds', 'refunds', ['name' => 's', 'amount' => 'm', 'expected_date' => 's', 'account_id' => 'i', 'status' => 's', 'note' => 's'], 'expected_date');
+crud($r, '/credit-scores', 'credit_scores', ['date' => 's', 'score' => 'i', 'source' => 's'], 'date');
 crud($r, '/watchlist', 'watchlist', ['symbol' => 's', 'name' => 's', 'price' => 'm', 'prev_close' => 'm', 'target_price' => 'm', 'note' => 's'], 'symbol');
 crud($r, '/securities', 'securities', ['symbol' => 's', 'name' => 's', 'type' => 's', 'price' => 'm', 'price_date' => 's'], 'symbol');
 crud($r, '/categories', 'categories', ['name' => 's', 'parent_id' => 'i', 'kind' => 's', 'color' => 's', 'budget_type' => 's'], 'name');
@@ -243,15 +245,17 @@ $r->get('/reports/{kind}', function ($p) {
 
 // ---------- Investments ----------
 $r->get('/investments/history', function () {
-    $d = ['1W' => 7, '1M' => 30, '3M' => 90, '6M' => 180, '1Y' => 365]; $r = $_GET['range'] ?? '3M'; $from = isset($d[$r]) ? date('Y-m-d', strtotime('-' . $d[$r] . ' days')) : '0000-00-00';
-    return ['range' => $r, 'series' => Finance::portfolioHistory(uid(), $from)];
+    $d = ['1W' => 7, '1M' => 30, '3M' => 90, '6M' => 180, '1Y' => 365, '5Y' => 1825]; $r = $_GET['range'] ?? '3M';
+    $from = isset($d[$r]) ? date('Y-m-d', strtotime('-' . $d[$r] . ' days')) : ($r === 'YTD' ? date('Y-01-01') : '0000-00-00');
+    $a = !empty($_GET['account_id']) ? (int)$_GET['account_id'] : null;
+    return ['range' => $r, 'series' => Finance::portfolioHistory(uid(), $from, $a)];
 });
 $r->get('/investments', function () {
     $u = uid(); $pos = Finance::positions($u); $accts = array_values(array_filter(Finance::balances($u), fn($a) => in_array($a['type'], ['investment', 'retirement'])));
     $alloc = []; foreach ($pos as $p) $alloc[$p['type']] = ($alloc[$p['type']] ?? 0) + $p['value'];
     $cash = 0; foreach ($accts as $a) $cash += $a['balance'] - array_sum(array_map(fn($p) => $p['account_id'] == $a['id'] ? $p['value'] : 0, $pos)); if ($cash > 0) $alloc['cash'] = $cash;
     $inc = (int)val("SELECT COALESCE(SUM(amount),0) FROM investment_tx WHERE user_id=? AND action='div'", [$u]);
-    return ['positions' => $pos, 'accounts' => $accts, 'allocation' => $alloc, 'income' => $inc, 'transactions' => all('SELECT i.*, s.symbol FROM investment_tx i LEFT JOIN securities s ON s.id=i.security_id WHERE i.user_id=? ORDER BY i.date DESC, i.id DESC LIMIT 100', [$u]), 'securities' => all('SELECT * FROM securities WHERE user_id=? ORDER BY symbol', [$u])];
+    return ['positions' => $pos, 'accounts' => $accts, 'allocation' => $alloc, 'income' => $inc, 'transactions' => all('SELECT i.*, s.symbol FROM investment_tx i LEFT JOIN securities s ON s.id=i.security_id WHERE i.user_id=? ORDER BY i.date DESC, i.id DESC LIMIT 500', [$u]), 'securities' => all('SELECT * FROM securities WHERE user_id=? ORDER BY symbol', [$u])];
 });
 $r->post('/investments/tx', function () {
     $u = uid(); $b = body(); $acct = (int)$b['account_id']; if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$acct, $u])) throw new ApiError('Cuenta inválida');

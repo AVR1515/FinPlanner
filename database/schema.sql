@@ -183,3 +183,21 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   ip VARCHAR(45) NOT NULL,
   at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS refunds (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  amount BIGINT NOT NULL DEFAULT 0,
+  expected_date VARCHAR(10),
+  account_id INTEGER,
+  status VARCHAR(10) NOT NULL DEFAULT 'waiting',
+  note VARCHAR(255)
+);
+CREATE TABLE IF NOT EXISTS credit_scores (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  date VARCHAR(10) NOT NULL,
+  score INTEGER NOT NULL,
+  source VARCHAR(60)
+);
