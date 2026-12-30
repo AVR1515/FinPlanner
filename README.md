@@ -25,3 +25,7 @@ La base de datos SQLite se crea sola en `storage/`. Para MySQL define `FP_DB_DRI
 
 ## Despliegue (Apache)
 Apunta el DocumentRoot a `public/` (incluye `.htaccess`). Mantén `api/`, `database/` y `storage/` fuera del docroot. Usa HTTPS y programa `php api/cron/sync.php` a diario si usas SimpleFIN.
+
+## Pruebas
+
+`php tests/run.php` arranca un servidor temporal con una base de datos propia y ejecuta las pruebas automáticas.

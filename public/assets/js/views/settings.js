@@ -136,9 +136,14 @@ export async function render(el, { sub }) {
 
   function data(p) {
     p.innerHTML = `<div class="card pad" style="margin-bottom:18px"><h2>Exportar tus datos</h2><p class="sub" style="margin:4px 0 14px">Tus datos son tuyos. Descárgalos en el formato que necesites.</p><div class="actions"><button class="btn" data-x="csv">${icon('download', 'sm')} CSV (compatible con Simplifi)</button><button class="btn" data-x="qif">${icon('download', 'sm')} QIF (compatible con Quicken)</button><button class="btn" data-x="json">${icon('download', 'sm')} Respaldo completo (JSON)</button></div></div>
+      <div class="card pad" style="margin-bottom:18px"><h2>Restaurar respaldo</h2><p class="sub" style="margin:4px 0 14px">Sube un respaldo completo (JSON) de FinPlanner. <b>Reemplaza todos tus datos actuales.</b></p><input type="file" id="rfile" accept="application/json,.json" style="display:none"><button class="btn" id="restore">${icon('upload', 'sm')} Restaurar desde JSON</button></div>
       <div class="card pad" style="margin-bottom:18px"><h2>Datos de ejemplo</h2><p class="sub" style="margin:4px 0 14px">Carga un año de datos ficticios para explorar la app (solo si no tienes cuentas).</p><button class="btn" id="demo">${icon('sparkles', 'sm')} Cargar datos de ejemplo</button></div>
       <div class="card pad" style="border-color:var(--neg)"><h2 class="neg">Zona de peligro</h2><p class="sub" style="margin:4px 0 14px">Elimina todas tus cuentas, transacciones y planes. Esta acción no se puede deshacer.</p><button class="btn danger" id="reset">${icon('trash-2', 'sm')} Borrar todos mis datos</button></div>`;
     p.querySelectorAll('[data-x]').forEach((b) => (b.onclick = () => download('/export/' + b.dataset.x)));
+    p.querySelector('#restore').onclick = () => p.querySelector('#rfile').click();
+    p.querySelector('#rfile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; let d; try { d = JSON.parse(await f.text()); } catch { return toast('El archivo no es un JSON válido', 'error'); }
+      const n = (d.transactions || []).length, a = (d.accounts || []).length; if (!(await confirmBox(`Se reemplazarán TODOS tus datos por el respaldo (${a} cuentas, ${n} transacciones). ¿Continuar?`, 'Restaurar'))) return;
+      try { const r = await post('/data/restore', d); toast('Respaldo restaurado'); await refreshState(); location.hash = '#/dashboard'; location.reload(); } catch (er) { toast(er.message, 'error'); } };
     p.querySelector('#demo').onclick = async () => { try { await post('/demo/load'); toast('Datos de ejemplo cargados'); location.hash = '#/dashboard'; } catch (e) { toast(e.message, 'error'); } };
     p.querySelector('#reset').onclick = async () => { if (await confirmBox('¿Borrar TODOS tus datos financieros? Considera descargar un respaldo antes.', 'Borrar todo')) { await post('/data/reset', { categories: true }); await refreshState(); toast('Datos borrados'); location.hash = '#/dashboard'; } };
   }

@@ -185,3 +185,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 ## Hito 14 — IRR, QR de 2FA y exportación de seguimientos (completado)
 - Rendimiento: interruptor TWR/IRR (IRR por periodo con flujos reales de compras, ventas y dividendos).
 - Generador de QR local (`assets/js/qr.js`) en la activación de 2FA; CSV en el detalle de cada seguimiento de gastos.
+
+## Hito 15 — Restauración de respaldos y pruebas automáticas (completado)
+- Respaldo JSON v2 (incluye informes guardados, seguimientos, reembolsos, puntajes y precios históricos) y `POST /data/restore` (todo o nada, remapea ids). Botón en Ajustes → Datos y respaldo.
+- `php tests/run.php`: 38 pruebas (TOTP, informes, IRR, respaldo/restauración, CSRF, CSP, 2FA) contra un servidor temporal.

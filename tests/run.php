@@ -1,0 +1,75 @@
+<?php
+/** Pruebas automáticas de FinPlanner: `php tests/run.php`. Arranca su propio servidor con una BD temporal. */
+require __DIR__ . '/../api/lib/Totp.php';
+$pass = 0; $fail = 0;
+function t(string $name, bool $ok, string $extra = ''): void { global $pass, $fail; $ok ? $pass++ : $fail++; echo ($ok ? "  ✓ " : "  ✗ ") . $name . ($ok ? '' : "  $extra") . "\n"; }
+
+echo "Unitarias\n";
+t('TOTP vector RFC 6238 (t=59)', Totp::code('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59) === '287082');
+t('Base32 ida y vuelta', Totp::unb32(Totp::b32('hola mundo!')) === 'hola mundo!');
+$s = Totp::newSecret(); $c = Totp::code($s);
+t('TOTP verifica el código actual', Totp::verify($s, $c) !== null);
+t('TOTP rechaza reutilización', Totp::verify($s, $c, intdiv(time(), 30) + 1) === null);
+t('TOTP rechaza código erróneo', Totp::verify($s, $c === '000000' ? '111111' : '000000') === null);
+
+$port = random_int(20000, 29999); $db = sys_get_temp_dir() . '/fp_test_' . getmypid() . '.sqlite'; @unlink($db);
+$proc = proc_open(['php', '-S', "127.0.0.1:$port", '-t', __DIR__ . '/../public', __DIR__ . '/../public/router.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, ['FP_SQLITE' => $db, 'FP_APP_KEY' => 'test-key', 'PATH' => getenv('PATH')]);
+register_shutdown_function(function () use ($proc, $db) { proc_terminate($proc); @unlink($db); });
+for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $port)) break; usleep(100000); }
+
+$jar = []; $csrf = '';
+function call(string $m, string $path, ?array $body = null, bool $raw = false) {
+    global $port, $jar, $csrf;
+    $h = "Content-Type: application/json\r\nX-CSRF-Token: $csrf\r\n"; if ($jar) $h .= 'Cookie: ' . implode('; ', array_map(fn($k, $v) => "$k=$v", array_keys($jar), $jar)) . "\r\n";
+    $ctx = stream_context_create(['http' => ['method' => $m, 'header' => $h, 'content' => $body !== null ? json_encode($body) : '', 'ignore_errors' => true]]);
+    $res = file_get_contents("http://127.0.0.1:$port/api$path", false, $ctx); $hdr = $http_response_header ?? [];
+    foreach ($hdr as $l) if (stripos($l, 'Set-Cookie:') === 0) { [$kv] = explode(';', substr($l, 11)); [$k, $v] = array_map('trim', explode('=', $kv, 2)); $jar[$k] = $v; }
+    preg_match('/ (\d{3})/', $hdr[0] ?? '', $mm); $d = json_decode($res, true);
+    return $raw ? [(int)($mm[1] ?? 0), $hdr, $res] : [(int)($mm[1] ?? 0), $d];
+}
+echo "API\n";
+[$code, $me] = call('GET', '/auth/me'); $csrf = $me['csrf'] ?? '';
+t('GET /auth/me sin sesión → user null', $code === 200 && $me['user'] === null);
+[$code] = call('GET', '/accounts'); t('endpoint protegido sin sesión → 401', $code === 401 || $code === 404);
+[$code, $r] = call('POST', '/auth/register', ['name' => 'Test', 'email' => 't@example.com', 'password' => 'password123']); $csrf = $r['csrf'] ?? $csrf; t('registro', $code === 200 && !empty($r['ok']));
+[$code, $r] = call('POST', '/auth/register', ['name' => 'T', 'email' => 'bad', 'password' => 'x']); t('registro inválido → 400', $code === 400);
+$csrf0 = $csrf; $csrf = 'malo'; [$code] = call('POST', '/goals', ['name' => 'x']); t('CSRF inválido → 403', $code === 403); $csrf = $csrf0;
+[$code, $r] = call('POST', '/demo/load'); t('datos de ejemplo', $code === 200);
+[$code, $d] = call('GET', '/dashboard'); t('dashboard devuelve cuentas y salud', $code === 200 && !empty($d['accounts']) && isset($d['health']));
+[$code, $nw] = call('GET', '/networth'); $net0 = $nw['current']['net'] ?? null; t('patrimonio calculado', $net0 !== null);
+
+$y = date('Y');
+foreach (['category', 'payee', 'month', 'account', 'subcategory'] as $g) {
+    [, $rep] = call('POST', '/reports/run', ['flow' => 'expense', 'group' => $g, 'from' => "$y-01-01", 'to' => date('Y-m-d')]);
+    $sum = array_sum(array_column($rep['rows'], 'value')); t("informe agrupado por $g: suma de filas = total", $sum === $rep['totals']['expense'], "$sum vs {$rep['totals']['expense']}");
+}
+[, $rep] = call('POST', '/reports/run', ['flow' => 'both', 'group' => 'none', 'from' => "$y-01-01", 'to' => date('Y-m-d')]); t('ingresos − gastos = neto', $rep['totals']['net'] === $rep['totals']['income'] - $rep['totals']['expense']);
+[, $a] = call('POST', '/reports/run', ['flow' => 'expense', 'group' => 'none', 'from' => "$y-01-01", 'to' => date('Y-m-d')]);
+[, $bb] = call('POST', '/reports/run', ['flow' => 'expense', 'group' => 'none', 'from' => "$y-01-01", 'to' => date('Y-m-d'), 'min' => 5000]); t('filtro de monto reduce el total', $bb['totals']['expense'] <= $a['totals']['expense']);
+[, $c1] = call('POST', '/reports/run', ['flow' => 'expense', 'group' => 'none', 'from' => "$y-01-01", 'to' => date('Y-m-d'), 'compare' => true]); t('comparación incluye periodo previo', isset($c1['prev']['totals']));
+[$code, $h] = call('GET', '/investments/history?range=1Y'); t('historial de inversiones', $code === 200 && count($h['series']) > 10);
+[$code, $irr] = call('GET', '/investments/irr?range=6M'); t('IRR calculado', $code === 200 && isset($irr['total']['period']));
+
+echo "Respaldo y restauración\n";
+[$code, , $json] = call('GET', '/export/json', null, true); $bk = json_decode($json, true); t('exportar JSON v2', $code === 200 && ($bk['version'] ?? 0) === 2 && count($bk['transactions']) > 100);
+$ntx = count($bk['transactions']); $nacc = count($bk['accounts']);
+call('POST', '/data/reset', ['categories' => 1]); [, $e] = call('GET', '/networth'); t('reset vacía las cuentas', count($e['accounts']) === 0);
+[$code, $rs] = call('POST', '/data/restore', $bk); t('restaurar respaldo', $code === 200 && ($rs['counts']['transactions'] ?? 0) === $ntx, json_encode($rs));
+[, $nw2] = call('GET', '/networth'); t('patrimonio idéntico tras restaurar', ($nw2['current']['net'] ?? null) === $net0, ($nw2['current']['net'] ?? 'null') . " vs $net0");
+[, $rep2] = call('POST', '/reports/run', ['flow' => 'expense', 'group' => 'category', 'from' => "$y-01-01", 'to' => date('Y-m-d')]); [, $rep1] = call('POST', '/reports/run', ['flow' => 'expense', 'group' => 'none', 'from' => "$y-01-01", 'to' => date('Y-m-d')]); t('gastos idénticos tras restaurar', $rep2['totals']['expense'] === $a['totals']['expense']);
+[$code] = call('POST', '/data/restore', ['hola' => 1]); t('respaldo inválido rechazado', $code === 400);
+
+echo "Seguridad\n";
+[, $h, ] = call('GET', '/auth/me', null, true); $csp = ''; foreach ($h as $l) if (stripos($l, 'Content-Security-Policy') === 0) $csp = $l; t('API envía CSP', str_contains($csp, "script-src 'self'"));
+[, $st] = call('POST', '/auth/2fa/setup'); $sec = $st['secret'] ?? ''; t('2FA setup entrega secreto', strlen($sec) >= 16);
+[$code] = call('POST', '/auth/2fa/enable', ['code' => '000000']); t('2FA rechaza código incorrecto al activar', $code === 400);
+[$code, $en] = call('POST', '/auth/2fa/enable', ['code' => Totp::code($sec)]); t('2FA activada con 8 códigos de recuperación', $code === 200 && count($en['recovery_codes'] ?? []) === 8);
+call('POST', '/auth/logout'); $jar = []; [, $me] = call('GET', '/auth/me'); $csrf = $me['csrf'];
+[, $lg] = call('POST', '/auth/login', ['email' => 't@example.com', 'password' => 'password123']); $csrf = $lg['csrf'] ?? $csrf; t('login pide segundo factor', !empty($lg['need_2fa']));
+[$code] = call('GET', '/dashboard'); t('sin segundo factor no hay acceso', $code === 401);
+[$code] = call('POST', '/auth/2fa', ['code' => '123456']); t('código 2FA erróneo → 401', $code === 401);
+[$code, $ok] = call('POST', '/auth/2fa', ['code' => $en['recovery_codes'][0]]); $csrf = $ok['csrf'] ?? $csrf; t('código de recuperación permite entrar', $code === 200);
+call('POST', '/auth/logout'); $jar = []; [, $me] = call('GET', '/auth/me'); $csrf = $me['csrf']; call('POST', '/auth/login', ['email' => 't@example.com', 'password' => 'password123']);
+[$code] = call('POST', '/auth/2fa', ['code' => $en['recovery_codes'][0]]); t('código de recuperación no se reutiliza', $code === 401);
+
+echo "\n$pass correctas, $fail fallidas\n"; exit($fail ? 1 : 0);

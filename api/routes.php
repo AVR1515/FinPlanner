@@ -342,7 +342,7 @@ $r->delete('/import/batches/{id}', function ($p) { $u = uid(); q('DELETE FROM sp
 $r->get('/export/{fmt}', function ($p) {
     $u = uid(); $fmt = $p['fmt'];
     if ($fmt === 'json') {
-        $d = ['version' => 1, 'exported' => now()]; foreach (['accounts', 'categories', 'transactions', 'splits' => 'SELECT s.* FROM splits s JOIN transactions t ON t.id=s.transaction_id WHERE t.user_id=?', 'rules', 'budgets', 'goals', 'recurring', 'securities', 'investment_tx', 'watchlist'] as $k => $t) $d[is_int($k) ? $t : $k] = all(is_int($k) ? "SELECT * FROM $t WHERE user_id=?" : $t, [$u]);
+        $d = ['version' => 2, 'app' => 'FinPlanner', 'exported' => now()]; foreach (['accounts', 'categories', 'transactions', 'splits' => 'SELECT s.* FROM splits s JOIN transactions t ON t.id=s.transaction_id WHERE t.user_id=?', 'rules', 'budgets', 'goals', 'recurring', 'securities', 'investment_tx', 'watchlist', 'refunds', 'credit_scores', 'saved_reports', 'spend_watch', 'security_prices' => 'SELECT p.* FROM security_prices p JOIN securities s ON s.id=p.security_id WHERE s.user_id=?'] as $k => $t) $d[is_int($k) ? $t : $k] = all(is_int($k) ? "SELECT * FROM $t WHERE user_id=?" : $t, [$u]);
         header('Content-Type: application/json'); header('Content-Disposition: attachment; filename="finplanner-backup-' . date('Y-m-d') . '.json"'); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT); exit;
     }
     $rows = all('SELECT t.*, a.name an, c.name cn, pc.name pn, ta.name tn FROM transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN categories pc ON pc.id=c.parent_id LEFT JOIN transactions tt ON tt.id=t.transfer_id LEFT JOIN accounts ta ON ta.id=tt.account_id WHERE t.user_id=?' . (!empty($_GET['account_id']) ? ' AND t.account_id=' . (int)$_GET['account_id'] : '') . ' ORDER BY a.name, t.date, t.id', [$u]);
@@ -424,9 +424,50 @@ $r->get('/spending', function () {
 });
 // ---------- Data management ----------
 $r->post('/demo/load', function () { $u = uid(); if ((int)val('SELECT COUNT(*) FROM accounts WHERE user_id=?', [$u]) > 0) throw new ApiError('Ya tienes datos. Borra los datos antes de cargar el ejemplo.'); Seeder::run($u); return ['ok' => true]; });
+/** Restaura un respaldo JSON de FinPlanner: reemplaza los datos del usuario remapeando ids. Todo o nada (transacción). */
+$r->post('/data/restore', function () {
+    $u = uid(); $b = body(); if (($b['app'] ?? '') !== 'FinPlanner' && !isset($b['accounts'])) throw new ApiError('El archivo no es un respaldo de FinPlanner');
+    $spec = [ // tabla => [columna FK => tabla padre]
+        'categories' => ['parent_id' => 'categories'], 'accounts' => [], 'securities' => [],
+        'transactions' => ['account_id' => 'accounts', 'category_id' => 'categories', 'transfer_id' => 'transactions'],
+        'splits' => ['transaction_id' => 'transactions', 'category_id' => 'categories'],
+        'rules' => ['category_id' => 'categories'], 'budgets' => ['category_id' => 'categories'], 'goals' => ['account_id' => 'accounts'],
+        'recurring' => ['account_id' => 'accounts', 'category_id' => 'categories'], 'watchlist' => [],
+        'investment_tx' => ['account_id' => 'accounts', 'security_id' => 'securities'], 'security_prices' => ['security_id' => 'securities'],
+        'refunds' => ['account_id' => 'accounts'], 'credit_scores' => [], 'saved_reports' => [], 'spend_watch' => [],
+    ];
+    $pdo = db(); $pdo->beginTransaction();
+    try {
+        foreach (['splits' => 'transaction_id IN (SELECT id FROM transactions WHERE user_id=' . $u . ')', 'security_prices' => 'security_id IN (SELECT id FROM securities WHERE user_id=' . $u . ')'] as $t => $w) q("DELETE FROM $t WHERE $w");
+        foreach (['transactions', 'accounts', 'categories', 'rules', 'budgets', 'goals', 'recurring', 'securities', 'investment_tx', 'watchlist', 'networth_snapshots', 'bank_connections', 'import_batches', 'reconciliations', 'refunds', 'credit_scores', 'saved_reports', 'spend_watch'] as $t) q("DELETE FROM $t WHERE user_id=?", [$u]);
+        $map = []; $counts = []; $deferred = [];
+        foreach ($spec as $t => $fks) {
+            foreach ((array)($b[$t] ?? []) as $row) {
+                $old = $row['id'] ?? null; unset($row['id']); if ($t !== 'splits' && $t !== 'security_prices') $row['user_id'] = $u;
+                foreach ($fks as $col => $parent) {
+                    if (!array_key_exists($col, $row) || $row[$col] === null) continue;
+                    if ($parent === $t) { $deferred[] = [$t, $old, $col, $row[$col]]; $row[$col] = null; continue; } // auto-referencias en una segunda pasada
+                    $row[$col] = $map[$parent][$row[$col]] ?? null;
+                }
+                if (isset($row['batch_id'])) $row['batch_id'] = null;
+                if ($t === 'saved_reports' || $t === 'spend_watch') { /* config conserva ids de categoría: se remapean abajo */ }
+                $new = insert($t, $row); if ($old !== null) $map[$t][$old] = $new; $counts[$t] = ($counts[$t] ?? 0) + 1;
+            }
+        }
+        foreach ($deferred as [$t, $old, $col, $ref]) if (isset($map[$t][$old], $map[$t][$ref])) q("UPDATE $t SET $col=? WHERE id=?", [$map[$t][$ref], $map[$t][$old]]);
+        $cm = $map['categories'] ?? [];
+        foreach (['spend_watch', 'saved_reports'] as $t) foreach (all("SELECT id, config FROM $t WHERE user_id=?", [$u]) as $x) {
+            $c = json_decode($x['config'], true); if (!is_array($c)) continue; $c['category_ids'] = array_values(array_filter(array_map(fn($i) => $cm[$i] ?? null, (array)($c['category_ids'] ?? [])))); if (isset($c['cfg']['category_ids'])) $c['cfg']['category_ids'] = array_values(array_filter(array_map(fn($i) => $cm[$i] ?? null, $c['cfg']['category_ids'])));
+            q("UPDATE $t SET config=? WHERE id=?", [json_encode($c), $x['id']]);
+        }
+        if (empty($b['categories'])) Finance::seedCategories($u);
+        $pdo->commit();
+    } catch (Throwable $e) { $pdo->rollBack(); throw new ApiError('No se pudo restaurar: ' . $e->getMessage()); }
+    Finance::snapshot($u); return ['ok' => true, 'counts' => $counts];
+});
 $r->post('/data/reset', function () {
     $u = uid(); foreach (['splits' => 'transaction_id IN (SELECT id FROM transactions WHERE user_id=' . $u . ')'] as $t => $w) q("DELETE FROM $t WHERE $w");
-    foreach (['transactions', 'accounts', 'rules', 'budgets', 'goals', 'recurring', 'securities', 'investment_tx', 'watchlist', 'networth_snapshots', 'bank_connections', 'import_batches', 'reconciliations'] as $t) q("DELETE FROM $t WHERE user_id=?", [$u]);
+    foreach (['transactions', 'accounts', 'rules', 'budgets', 'goals', 'recurring', 'securities', 'investment_tx', 'watchlist', 'networth_snapshots', 'bank_connections', 'import_batches', 'reconciliations', 'refunds', 'credit_scores', 'saved_reports', 'spend_watch'] as $t) q("DELETE FROM $t WHERE user_id=?", [$u]);
     if (!empty(body()['categories'])) { q('DELETE FROM categories WHERE user_id=?', [$u]); Finance::seedCategories($u); }
     return ['ok' => true];
 });
