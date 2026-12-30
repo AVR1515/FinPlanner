@@ -1,0 +1,322 @@
+<?php
+$r = new Router();
+
+// ---------- Auth ----------
+$r->get('/auth/me', function () {
+    startSession();
+    $u = !empty($_SESSION['uid']) ? one('SELECT id,email,name,settings FROM users WHERE id=?', [$_SESSION['uid']]) : null;
+    if ($u) $u['settings'] = json_decode($u['settings'] ?: '{}', true) ?: new stdClass();
+    return ['user' => $u, 'csrf' => $_SESSION['csrf'], 'registration' => (bool)cfg('allow_registration')];
+});
+$r->post('/auth/register', function () {
+    startSession();
+    if (!cfg('allow_registration')) throw new ApiError('Registro deshabilitado', 403);
+    $email = strtolower(trim((string)inp('email'))); $name = trim((string)inp('name')); $pw = (string)inp('password');
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new ApiError('Correo inválido');
+    if (strlen($pw) < 8) throw new ApiError('La contraseña debe tener al menos 8 caracteres');
+    if (one('SELECT id FROM users WHERE email=?', [$email])) throw new ApiError('Ese correo ya está registrado');
+    $id = insert('users', ['email' => $email, 'name' => $name ?: explode('@', $email)[0], 'password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'settings' => '{}', 'created_at' => now()]);
+    Finance::seedCategories($id);
+    session_regenerate_id(true); $_SESSION['uid'] = $id;
+    return ['ok' => true, 'csrf' => $_SESSION['csrf']];
+});
+$r->post('/auth/login', function () {
+    startSession();
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '?';
+    q('DELETE FROM login_attempts WHERE at<?', [time() - 900]);
+    if ((int)val('SELECT COUNT(*) FROM login_attempts WHERE ip=?', [$ip]) >= 8) throw new ApiError('Demasiados intentos. Espera 15 minutos.', 429);
+    $u = one('SELECT * FROM users WHERE email=?', [strtolower(trim((string)inp('email')))]);
+    if (!$u || !password_verify((string)inp('password'), $u['password_hash'])) { insert('login_attempts', ['ip' => $ip, 'at' => time()]); throw new ApiError('Correo o contraseña incorrectos', 401); }
+    session_regenerate_id(true); $_SESSION['uid'] = (int)$u['id'];
+    return ['ok' => true, 'csrf' => $_SESSION['csrf']];
+});
+$r->post('/auth/logout', function () { startSession(); session_destroy(); return ['ok' => true]; });
+$r->post('/auth/password', function () {
+    $u = one('SELECT * FROM users WHERE id=?', [uid()]);
+    if (!password_verify((string)inp('current'), $u['password_hash'])) throw new ApiError('Contraseña actual incorrecta');
+    if (strlen((string)inp('new')) < 8) throw new ApiError('La nueva contraseña debe tener al menos 8 caracteres');
+    q('UPDATE users SET password_hash=? WHERE id=?', [password_hash((string)inp('new'), PASSWORD_DEFAULT), $u['id']]); return ['ok' => true];
+});
+$r->put('/settings', function () {
+    $u = uid(); $cur = json_decode(val('SELECT settings FROM users WHERE id=?', [$u]) ?: '{}', true) ?: [];
+    $new = array_merge($cur, array_intersect_key(body(), array_flip(['currency', 'date_format', 'week_start', 'theme', 'name_display'])));
+    q('UPDATE users SET settings=? WHERE id=?', [json_encode($new), $u]);
+    if (isset(body()['name'])) q('UPDATE users SET name=? WHERE id=?', [trim(body()['name']), $u]);
+    return ['ok' => true, 'settings' => $new];
+});
+
+// ---------- Generic CRUD ----------
+function crud(Router $r, string $path, string $table, array $fields, string $order = 'id', array $extra = []): void {
+    $cast = function (array $b) use ($fields) {
+        $o = [];
+        foreach ($fields as $f => $t) { if (!array_key_exists($f, $b)) continue; $v = $b[$f];
+            $o[$f] = $v === '' || $v === null ? ($t === 's!' ? '' : null) : match ($t) { 'i', 'm' => (int)$v, 'f' => (float)$v, 'b' => $v ? 1 : 0, default => (string)$v }; }
+        return $o;
+    };
+    $r->get($path, fn() => all("SELECT * FROM $table WHERE user_id=? ORDER BY $order", [uid()]));
+    $r->post($path, function () use ($table, $cast, $extra) { $d = $cast(body()); $d['user_id'] = uid(); if ($extra['created'] ?? false) $d['created_at'] = now(); $id = insert($table, $d); return one("SELECT * FROM $table WHERE id=?", [$id]); });
+    $r->put("$path/{id}", function ($p) use ($table, $cast) {
+        $u = uid(); if (!one("SELECT id FROM $table WHERE id=? AND user_id=?", [$p['id'], $u])) throw new ApiError('No encontrado', 404);
+        $d = $cast(body()); if ($d) q("UPDATE $table SET " . implode(',', array_map(fn($k) => "$k=?", array_keys($d))) . ' WHERE id=?', [...array_values($d), $p['id']]);
+        return one("SELECT * FROM $table WHERE id=?", [$p['id']]);
+    });
+    $r->delete("$path/{id}", function ($p) use ($table) { $u = uid(); q("DELETE FROM $table WHERE id=? AND user_id=?", [$p['id'], $u]); return ['ok' => true]; });
+}
+crud($r, '/rules', 'rules', ['match_type' => 's', 'pattern' => 's', 'rename_to' => 's', 'category_id' => 'i', 'tags' => 's']);
+crud($r, '/goals', 'goals', ['name' => 's', 'kind' => 's', 'target' => 'm', 'current' => 'm', 'account_id' => 'i', 'target_date' => 's', 'monthly' => 'm', 'color' => 's'], 'id', ['created' => true]);
+crud($r, '/recurring', 'recurring', ['kind' => 's', 'name' => 's', 'amount' => 'm', 'frequency' => 's', 'next_date' => 's', 'account_id' => 'i', 'category_id' => 'i', 'autopay' => 'b', 'active' => 'b'], 'next_date');
+crud($r, '/watchlist', 'watchlist', ['symbol' => 's', 'name' => 's', 'price' => 'm', 'prev_close' => 'm', 'target_price' => 'm', 'note' => 's'], 'symbol');
+crud($r, '/securities', 'securities', ['symbol' => 's', 'name' => 's', 'type' => 's', 'price' => 'm', 'price_date' => 's'], 'symbol');
+crud($r, '/categories', 'categories', ['name' => 's', 'parent_id' => 'i', 'kind' => 's', 'color' => 's', 'budget_type' => 's'], 'name');
+$r->delete('/categories/{id}', function ($p) { $u = uid(); q('UPDATE transactions SET category_id=NULL WHERE user_id=? AND category_id=?', [$u, $p['id']]); q('UPDATE categories SET parent_id=NULL WHERE user_id=? AND parent_id=?', [$u, $p['id']]); q('DELETE FROM budgets WHERE user_id=? AND category_id=?', [$u, $p['id']]); q('DELETE FROM categories WHERE id=? AND user_id=?', [$p['id'], $u]); return ['ok' => true]; });
+
+// ---------- Bootstrap ----------
+$r->get('/bootstrap', function () {
+    $u = uid();
+    return ['accounts' => Finance::balances($u), 'categories' => all('SELECT * FROM categories WHERE user_id=? ORDER BY name', [$u]), 'networth' => Finance::networth($u)];
+});
+
+// ---------- Accounts ----------
+$acctFields = ['name', 'type', 'institution', 'currency', 'closed', 'hidden', 'notes'];
+$r->post('/accounts', function () {
+    $u = uid(); $b = body(); if (trim((string)($b['name'] ?? '')) === '') throw new ApiError('Nombre requerido');
+    $id = insert('accounts', ['user_id' => $u, 'name' => trim($b['name']), 'type' => $b['type'] ?? 'checking', 'institution' => $b['institution'] ?? null, 'currency' => $b['currency'] ?? 'USD', 'opening_balance' => (int)($b['opening_balance'] ?? 0), 'notes' => $b['notes'] ?? null, 'created_at' => now()]);
+    Finance::snapshot($u); return ['id' => $id];
+});
+$r->put('/accounts/{id}', function ($p) use ($acctFields) {
+    $u = uid(); $b = body(); if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$p['id'], $u])) throw new ApiError('No encontrada', 404);
+    $d = array_intersect_key($b, array_flip(array_merge($acctFields, ['opening_balance', 'sort'])));
+    if ($d) q('UPDATE accounts SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($d))) . ' WHERE id=?', [...array_values($d), $p['id']]);
+    // Set current balance directly (adjusts opening balance)
+    if (isset($b['set_balance'])) { $sum = (int)val('SELECT COALESCE(SUM(amount),0) FROM transactions WHERE account_id=?', [$p['id']]); $hold = Finance::holdingsValueByAccount($u)[(int)$p['id']] ?? 0; q('UPDATE accounts SET opening_balance=? WHERE id=?', [(int)$b['set_balance'] - $sum - $hold, $p['id']]); }
+    Finance::snapshot($u); return ['ok' => true];
+});
+$r->delete('/accounts/{id}', function ($p) {
+    $u = uid(); $id = (int)$p['id']; if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$id, $u])) throw new ApiError('No encontrada', 404);
+    q('UPDATE transactions SET transfer_id=NULL WHERE user_id=? AND transfer_id IN (SELECT id FROM transactions WHERE account_id=?)', [$u, $id]);
+    q('DELETE FROM splits WHERE transaction_id IN (SELECT id FROM transactions WHERE account_id=?)', [$id]);
+    q('DELETE FROM transactions WHERE account_id=?', [$id]); q('DELETE FROM investment_tx WHERE account_id=?', [$id]); q('DELETE FROM accounts WHERE id=?', [$id]);
+    Finance::snapshot($u); return ['ok' => true];
+});
+
+// ---------- Transactions ----------
+function txRows(int $u, array $f, bool $withCount = true): array {
+    $w = ['t.user_id=?']; $p = [$u];
+    $add = function ($c, $v) use (&$w, &$p) { $w[] = $c; if ($v !== null) $p[] = $v; };
+    if (!empty($f['q'])) { $w[] = '(LOWER(t.payee) LIKE ? OR LOWER(t.memo) LIKE ? OR LOWER(t.tags) LIKE ?)'; $l = '%' . strtolower($f['q']) . '%'; array_push($p, $l, $l, $l); }
+    if (!empty($f['account_id'])) $add('t.account_id=?', (int)$f['account_id']);
+    if (!empty($f['category_id'])) { $cid = (int)$f['category_id']; $ids = array_merge([$cid], array_column(all('SELECT id FROM categories WHERE user_id=? AND parent_id=?', [$u, $cid]), 'id')); $w[] = '(t.category_id IN (' . implode(',', array_map('intval', $ids)) . ') OR t.id IN (SELECT transaction_id FROM splits WHERE category_id IN (' . implode(',', array_map('intval', $ids)) . ')))'; }
+    if (($f['uncategorized'] ?? '') === '1') $w[] = 't.category_id IS NULL AND t.is_split=0 AND t.transfer_id IS NULL';
+    if (!empty($f['from'])) $add('t.date>=?', $f['from']);
+    if (!empty($f['to'])) $add('t.date<=?', $f['to']);
+    if (isset($f['min']) && $f['min'] !== '') $add('ABS(t.amount)>=?', (int)$f['min']);
+    if (isset($f['max']) && $f['max'] !== '') $add('ABS(t.amount)<=?', (int)$f['max']);
+    if (!empty($f['status'])) $add('t.status=?', $f['status']);
+    if (!empty($f['tag'])) { $w[] = "(',' || t.tags || ',') LIKE ?"; $p[] = '%,' . $f['tag'] . ',%'; }
+    if (($f['type'] ?? '') === 'income') $w[] = 't.amount>0 AND t.transfer_id IS NULL';
+    if (($f['type'] ?? '') === 'expense') $w[] = 't.amount<0 AND t.transfer_id IS NULL';
+    if (($f['type'] ?? '') === 'transfer') $w[] = 't.transfer_id IS NOT NULL';
+    $where = implode(' AND ', $w);
+    $order = ['date' => 't.date', 'amount' => 't.amount', 'payee' => 't.payee'][$f['sort'] ?? 'date'] ?? 't.date';
+    $dir = ($f['dir'] ?? 'desc') === 'asc' ? 'ASC' : 'DESC';
+    $limit = min(500, max(1, (int)($f['limit'] ?? 100))); $off = max(0, (int)($f['offset'] ?? 0));
+    $rows = all("SELECT t.*, a.name account_name, c.name category_name, c.color category_color, ta.name transfer_account FROM transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN transactions tt ON tt.id=t.transfer_id LEFT JOIN accounts ta ON ta.id=tt.account_id WHERE $where ORDER BY $order $dir, t.id DESC LIMIT $limit OFFSET $off", $p);
+    foreach ($rows as &$x) { foreach (['id', 'account_id', 'amount', 'is_split'] as $k) $x[$k] = (int)$x[$k]; $x['category_id'] = $x['category_id'] ? (int)$x['category_id'] : null; $x['transfer_id'] = $x['transfer_id'] ? (int)$x['transfer_id'] : null; }
+    $res = ['rows' => $rows];
+    if ($withCount) { $s = one("SELECT COUNT(*) c, COALESCE(SUM(t.amount),0) s, COALESCE(SUM(CASE WHEN t.amount>0 AND t.transfer_id IS NULL THEN t.amount ELSE 0 END),0) inc, COALESCE(SUM(CASE WHEN t.amount<0 AND t.transfer_id IS NULL THEN t.amount ELSE 0 END),0) exp FROM transactions t WHERE $where", $p); $res += ['count' => (int)$s['c'], 'sum' => (int)$s['s'], 'income' => (int)$s['inc'], 'expense' => (int)$s['exp']]; }
+    return $res;
+}
+$r->get('/transactions', fn() => txRows(uid(), $_GET));
+$r->get('/transactions/{id}', function ($p) { $u = uid(); $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$t) throw new ApiError('No encontrada', 404); $t['splits'] = all('SELECT * FROM splits WHERE transaction_id=?', [$t['id']]); if ($t['transfer_id']) $t['transfer_account_id'] = val('SELECT account_id FROM transactions WHERE id=?', [$t['transfer_id']]); return $t; });
+function saveSplits(int $txId, array $splits): void { q('DELETE FROM splits WHERE transaction_id=?', [$txId]); foreach ($splits as $s) insert('splits', ['transaction_id' => $txId, 'category_id' => !empty($s['category_id']) ? (int)$s['category_id'] : null, 'amount' => (int)$s['amount'], 'memo' => $s['memo'] ?? null]); }
+$r->post('/transactions', function () {
+    $u = uid(); $b = body(); $acct = (int)($b['account_id'] ?? 0);
+    if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$acct, $u])) throw new ApiError('Cuenta inválida');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($b['date'] ?? ''))) throw new ApiError('Fecha inválida');
+    $amount = (int)($b['amount'] ?? 0); $splits = $b['splits'] ?? []; $cat = !empty($b['category_id']) ? (int)$b['category_id'] : null; $payee = trim((string)($b['payee'] ?? '')); $tags = trim((string)($b['tags'] ?? ''), ', ');
+    if (empty($b['transfer_account_id']) && !$splits && empty($b['no_rules'])) [$payee, $cat, $tags] = Finance::applyRules($u, $payee, $cat, $tags);
+    $row = ['user_id' => $u, 'account_id' => $acct, 'date' => $b['date'], 'amount' => $amount, 'payee' => $payee, 'original_payee' => $b['payee'] ?? null, 'category_id' => $splits ? null : $cat, 'memo' => $b['memo'] ?? null, 'check_no' => $b['check_no'] ?? null, 'status' => $b['status'] ?? 'cleared', 'is_split' => $splits ? 1 : 0, 'tags' => $tags ?: null, 'created_at' => now()];
+    $id = insert('transactions', $row); if ($splits) saveSplits($id, $splits);
+    if (!empty($b['transfer_account_id'])) {
+        $ta = (int)$b['transfer_account_id']; if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$ta, $u])) throw new ApiError('Cuenta destino inválida');
+        $o = insert('transactions', ['user_id' => $u, 'account_id' => $ta, 'date' => $b['date'], 'amount' => -$amount, 'payee' => $payee, 'memo' => $b['memo'] ?? null, 'status' => $row['status'], 'transfer_id' => $id, 'created_at' => now()]);
+        q('UPDATE transactions SET transfer_id=?, category_id=NULL WHERE id=?', [$o, $id]);
+    }
+    if (!empty($b['recurring_id'])) { $rc = one('SELECT * FROM recurring WHERE id=? AND user_id=?', [$b['recurring_id'], $u]); if ($rc) q('UPDATE recurring SET next_date=? WHERE id=?', [Finance::nextDate($rc['next_date'], $rc['frequency']), $rc['id']]); }
+    return ['id' => $id];
+});
+$r->put('/transactions/{id}', function ($p) {
+    $u = uid(); $b = body(); $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$t) throw new ApiError('No encontrada', 404);
+    $d = [];
+    foreach (['account_id' => 'i', 'date' => 's', 'amount' => 'i', 'payee' => 's', 'memo' => 's', 'check_no' => 's', 'status' => 's', 'tags' => 's'] as $k => $ty) if (array_key_exists($k, $b)) $d[$k] = $ty === 'i' ? (int)$b[$k] : ($b[$k] === '' ? null : $b[$k]);
+    if (array_key_exists('category_id', $b)) $d['category_id'] = $b['category_id'] ? (int)$b['category_id'] : null;
+    if (isset($b['splits'])) { $d['is_split'] = $b['splits'] ? 1 : 0; if ($b['splits']) $d['category_id'] = null; saveSplits((int)$t['id'], $b['splits']); }
+    if ($d) q('UPDATE transactions SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($d))) . ' WHERE id=?', [...array_values($d), $t['id']]);
+    if ($t['transfer_id']) { $sync = []; if (isset($d['date'])) $sync['date'] = $d['date']; if (isset($d['amount'])) $sync['amount'] = -$d['amount']; if (isset($d['payee'])) $sync['payee'] = $d['payee']; if ($sync) q('UPDATE transactions SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($sync))) . ' WHERE id=?', [...array_values($sync), $t['transfer_id']]); if (!empty($b['transfer_account_id'])) q('UPDATE transactions SET account_id=? WHERE id=? AND user_id=?', [(int)$b['transfer_account_id'], $t['transfer_id'], $u]); }
+    return ['ok' => true];
+});
+$r->delete('/transactions/{id}', function ($p) {
+    $u = uid(); $t = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$t) throw new ApiError('No encontrada', 404);
+    foreach (array_filter([$t['id'], $t['transfer_id']]) as $id) { q('DELETE FROM splits WHERE transaction_id=?', [$id]); q('DELETE FROM transactions WHERE id=? AND user_id=?', [$id, $u]); }
+    return ['ok' => true];
+});
+$r->post('/transactions/bulk', function () {
+    $u = uid(); $ids = array_map('intval', body()['ids'] ?? []); if (!$ids) return ['ok' => true]; $in = implode(',', $ids); $b = body();
+    switch ($b['action'] ?? '') {
+        case 'delete': q("DELETE FROM splits WHERE transaction_id IN ($in)"); q("DELETE FROM transactions WHERE user_id=? AND id IN ($in)", [$u]); break;
+        case 'category': q("UPDATE transactions SET category_id=? WHERE user_id=? AND id IN ($in) AND transfer_id IS NULL", [$b['category_id'] ?: null, $u]); break;
+        case 'status': q("UPDATE transactions SET status=? WHERE user_id=? AND id IN ($in)", [$b['status'], $u]); break;
+        case 'tag': $tag = trim((string)$b['tag']); foreach (all("SELECT id,tags FROM transactions WHERE user_id=? AND id IN ($in)", [$u]) as $t) { $tg = array_filter(explode(',', (string)$t['tags'])); if (!in_array($tag, $tg)) $tg[] = $tag; q('UPDATE transactions SET tags=? WHERE id=?', [implode(',', $tg), $t['id']]); } break;
+    }
+    return ['ok' => true];
+});
+$r->get('/payees', fn() => array_column(all('SELECT payee, COUNT(*) c FROM transactions WHERE user_id=? AND payee IS NOT NULL AND payee<>\'\' GROUP BY payee ORDER BY c DESC LIMIT 300', [uid()]), 'payee'));
+$r->get('/tags', function () { $s = []; foreach (all('SELECT tags FROM transactions WHERE user_id=? AND tags IS NOT NULL', [uid()]) as $r) foreach (explode(',', $r['tags']) as $t) if ($t !== '') $s[$t] = ($s[$t] ?? 0) + 1; arsort($s); return array_map(fn($k, $v) => ['name' => $k, 'count' => $v], array_keys($s), $s); });
+$r->post('/rules/apply', function () {
+    $u = uid(); $rules = all('SELECT * FROM rules WHERE user_id=?', [$u]); $n = 0;
+    foreach (all('SELECT id,payee,category_id,tags FROM transactions WHERE user_id=? AND transfer_id IS NULL AND is_split=0', [$u]) as $t) {
+        [$pa, $c, $tg] = Finance::applyRules($u, (string)$t['payee'], $t['category_id'] ? (int)$t['category_id'] : null, (string)$t['tags'], $rules);
+        if ($pa !== $t['payee'] || $c != $t['category_id'] || $tg !== (string)$t['tags']) { q('UPDATE transactions SET payee=?, category_id=?, tags=? WHERE id=?', [$pa, $c, $tg ?: null, $t['id']]); $n++; }
+    }
+    return ['updated' => $n];
+});
+$r->get('/duplicates', function () { return all('SELECT a.id, a.date, a.amount, a.payee, a.account_id, (SELECT COUNT(*) FROM transactions x WHERE x.user_id=a.user_id AND x.account_id=a.account_id AND x.date=a.date AND x.amount=a.amount AND LOWER(COALESCE(x.payee,\'\'))=LOWER(COALESCE(a.payee,\'\'))) n FROM transactions a WHERE a.user_id=? AND a.transfer_id IS NULL GROUP BY a.account_id, a.date, a.amount, a.payee HAVING n>1 ORDER BY a.date DESC LIMIT 100', [uid()]); });
+
+// ---------- Budget ----------
+$r->get('/budget', fn() => Reports::budgetFor(uid(), preg_match('/^\d{4}-\d{2}$/', $_GET['month'] ?? '') ? $_GET['month'] : date('Y-m')));
+$r->put('/budget', function () {
+    $u = uid(); $b = body(); $m = $b['month'] ?? 'default'; $c = (int)$b['category_id'];
+    q('DELETE FROM budgets WHERE user_id=? AND category_id=? AND month=?', [$u, $c, $m]);
+    if (isset($b['amount']) && $b['amount'] !== null) insert('budgets', ['user_id' => $u, 'category_id' => $c, 'month' => $m, 'amount' => (int)$b['amount']]);
+    return ['ok' => true];
+});
+$r->post('/budget/copy', function () { $u = uid(); $from = body()['from']; $to = body()['to']; $cur = Reports::budgetFor($u, $from); foreach ($cur['categories'] as $c) { q('DELETE FROM budgets WHERE user_id=? AND category_id=? AND month=?', [$u, $c['category_id'], $to]); if ($c['budget'] > 0) insert('budgets', ['user_id' => $u, 'category_id' => $c['category_id'], 'month' => $to, 'amount' => $c['budget']]); } return ['ok' => true]; });
+
+// ---------- Dashboard, upcoming, net worth, reports ----------
+$r->get('/dashboard', function () {
+    $u = uid(); $m = date('Y-m'); [$f, $t] = Reports::monthRange($m); $cats = Reports::categoryTree($u);
+    $spend = Reports::spendByRoot($u, $f, $t); $top = [];
+    foreach (array_slice($spend, 0, 8, true) as $id => $v) $top[] = ['category_id' => $id, 'name' => $cats[$id]['name'] ?? 'Sin categoría', 'color' => $cats[$id]['color'] ?? '#94a3b8', 'amount' => $v];
+    $monthly = Reports::monthly($u, 12); $cur = end($monthly);
+    $bud = Reports::budgetFor($u, $m); $bt = 0; $bs = 0; foreach ($bud['categories'] as $c) if ($c['budget'] > 0) { $bt += $c['budget']; $bs += $c['spent']; }
+    $goals = all('SELECT g.*, a.name account_name FROM goals g LEFT JOIN accounts a ON a.id=g.account_id WHERE g.user_id=? ORDER BY g.id LIMIT 6', [$u]);
+    $bal = Finance::balances($u);
+    foreach ($goals as &$g) { if ($g['account_id']) { foreach ($bal as $a) if ($a['id'] == $g['account_id']) $g['current'] = $g['kind'] === 'debt' ? $g['target'] - abs($a['balance']) : $a['balance']; } }
+    $hist = all('SELECT date, assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$u]);
+    return ['month' => $m, 'income' => $cur['income'], 'expense' => $cur['expense'], 'monthly' => $monthly, 'top_categories' => $top, 'budget_total' => $bt, 'budget_spent' => $bs,
+        'upcoming' => array_slice(Reports::upcoming($u, 14), 0, 8), 'goals' => $goals, 'recent' => txRows($u, ['limit' => 8], false)['rows'], 'networth' => Finance::networth($u), 'networth_history' => $hist,
+        'alerts' => Reports::alerts($u), 'insights' => Reports::insights($u), 'accounts' => $bal];
+});
+$r->get('/upcoming', fn() => Reports::upcoming(uid(), (int)($_GET['days'] ?? 60)));
+$r->get('/networth', function () {
+    $u = uid(); $bal = array_values(array_filter(Finance::balances($u), fn($a) => !$a['closed']));
+    return ['current' => Finance::networth($u), 'history' => all('SELECT date, assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$u]), 'accounts' => $bal];
+});
+$r->get('/reports/{kind}', function ($p) {
+    $u = uid(); $from = $_GET['from'] ?? date('Y-01-01'); $to = $_GET['to'] ?? date('Y-m-d'); $acct = !empty($_GET['account_id']) ? (int)$_GET['account_id'] : null; $cats = Reports::categoryTree($u);
+    $aw = $acct ? ' AND account_id=' . $acct : '';
+    switch ($p['kind']) {
+        case 'category': case 'income_category':
+            $inc = $p['kind'] === 'income_category'; $rows = []; $tot = 0;
+            foreach (all('SELECT cat, SUM(amount) a FROM (' . Reports::flatSql() . ") f WHERE date>=? AND date<=? AND amount" . ($inc ? '>0' : '<0') . "$aw GROUP BY cat", [$u, $from, $to]) as $x) {
+                $root = Reports::rootOf($cats, $x['cat'] ? (int)$x['cat'] : null) ?? 0; $v = abs((int)$x['a']); $rows[$root] ??= ['category_id' => $root, 'name' => $cats[$root]['name'] ?? 'Sin categoría', 'color' => $cats[$root]['color'] ?? '#94a3b8', 'amount' => 0, 'children' => []]; $rows[$root]['amount'] += $v; $tot += $v;
+                $cn = $x['cat'] ? ($cats[(int)$x['cat']]['name'] ?? '') : 'Sin categoría'; $rows[$root]['children'][] = ['name' => $cn, 'amount' => $v];
+            }
+            usort($rows, fn($a, $b) => $b['amount'] <=> $a['amount']); return ['rows' => array_values($rows), 'total' => $tot];
+        case 'monthly': $n = max(2, min(36, (int)($_GET['months'] ?? 12))); return ['rows' => Reports::monthly($u, $n)];
+        case 'payee':
+            $rows = all('SELECT payee, COUNT(*) n, SUM(amount) a FROM (' . Reports::flatSql() . ") f WHERE date>=? AND date<=? AND amount<0 AND payee<>''$aw GROUP BY payee ORDER BY a LIMIT 40", [$u, $from, $to]);
+            return ['rows' => array_map(fn($x) => ['payee' => $x['payee'], 'count' => (int)$x['n'], 'amount' => -(int)$x['a']], $rows)];
+        case 'tag': $s = []; foreach (all('SELECT tags, amount FROM transactions WHERE user_id=? AND tags IS NOT NULL AND date>=? AND date<=? AND transfer_id IS NULL', [$u, $from, $to]) as $x) foreach (explode(',', $x['tags']) as $t) if ($t !== '') $s[$t] = ($s[$t] ?? 0) + (int)$x['amount']; return ['rows' => array_map(fn($k, $v) => ['tag' => $k, 'amount' => $v], array_keys($s), $s)];
+        case 'cashflow_accounts': return ['rows' => all('SELECT a.name, SUM(CASE WHEN t.amount>0 THEN t.amount ELSE 0 END) inc, SUM(CASE WHEN t.amount<0 THEN -t.amount ELSE 0 END) exp FROM transactions t JOIN accounts a ON a.id=t.account_id WHERE t.user_id=? AND t.date>=? AND t.date<=? AND t.transfer_id IS NULL GROUP BY a.name', [$u, $from, $to])];
+    }
+    throw new ApiError('Informe desconocido', 404);
+});
+
+// ---------- Investments ----------
+$r->get('/investments', function () {
+    $u = uid(); $pos = Finance::positions($u); $accts = array_values(array_filter(Finance::balances($u), fn($a) => in_array($a['type'], ['investment', 'retirement'])));
+    $alloc = []; foreach ($pos as $p) $alloc[$p['type']] = ($alloc[$p['type']] ?? 0) + $p['value'];
+    $cash = 0; foreach ($accts as $a) $cash += $a['balance'] - array_sum(array_map(fn($p) => $p['account_id'] == $a['id'] ? $p['value'] : 0, $pos)); if ($cash > 0) $alloc['cash'] = $cash;
+    $inc = (int)val("SELECT COALESCE(SUM(amount),0) FROM investment_tx WHERE user_id=? AND action='div'", [$u]);
+    return ['positions' => $pos, 'accounts' => $accts, 'allocation' => $alloc, 'income' => $inc, 'transactions' => all('SELECT i.*, s.symbol FROM investment_tx i LEFT JOIN securities s ON s.id=i.security_id WHERE i.user_id=? ORDER BY i.date DESC, i.id DESC LIMIT 100', [$u]), 'securities' => all('SELECT * FROM securities WHERE user_id=? ORDER BY symbol', [$u])];
+});
+$r->post('/investments/tx', function () {
+    $u = uid(); $b = body(); $acct = (int)$b['account_id']; if (!one('SELECT id FROM accounts WHERE id=? AND user_id=?', [$acct, $u])) throw new ApiError('Cuenta inválida');
+    $sid = !empty($b['security_id']) ? (int)$b['security_id'] : null;
+    if (!$sid && !empty($b['symbol'])) { $sym = strtoupper(trim($b['symbol'])); $sid = one('SELECT id FROM securities WHERE user_id=? AND symbol=?', [$u, $sym])['id'] ?? insert('securities', ['user_id' => $u, 'symbol' => $sym, 'name' => $b['name'] ?? $sym, 'type' => $b['type'] ?? 'stock', 'price' => (int)($b['price'] ?? 0), 'price_date' => $b['date']]); }
+    $qty = (float)($b['quantity'] ?? 0); $price = (int)($b['price'] ?? 0); $fees = (int)($b['fees'] ?? 0); $amount = isset($b['amount']) ? (int)$b['amount'] : (int)round($qty * $price);
+    $id = insert('investment_tx', ['user_id' => $u, 'account_id' => $acct, 'security_id' => $sid, 'date' => $b['date'], 'action' => $b['action'], 'quantity' => $qty, 'price' => $price, 'fees' => $fees, 'amount' => $amount, 'memo' => $b['memo'] ?? null]);
+    if ($sid && $price > 0) q('UPDATE securities SET price=?, price_date=? WHERE id=?', [$price, $b['date'], $sid]);
+    Finance::snapshot($u); return ['id' => $id];
+});
+$r->delete('/investments/tx/{id}', function ($p) { q('DELETE FROM investment_tx WHERE id=? AND user_id=?', [$p['id'], uid()]); return ['ok' => true]; });
+
+// ---------- Import / Export ----------
+$parseInput = function (): array {
+    $fmt = strtolower((string)inp('format')); $text = (string)inp('text'); $o = inp('options', []) ?: [];
+    if ($text === '') throw new ApiError('Archivo vacío');
+    if ($fmt === '') $fmt = str_contains($text, '<OFX') || str_contains($text, '<ofx') ? 'ofx' : (str_starts_with(ltrim($text), '!') ? 'qif' : 'csv');
+    $order = $o['date_order'] ?? ($fmt === 'qif' ? QifParser::detectOrder($text) : 'mdy');
+    $parsed = match ($fmt) { 'qif' => QifParser::parse($text, $order), 'ofx', 'qfx' => OfxParser::parse($text), default => CsvParser::parse($text, $o['mapping'] ?? null, $order, $o['default_account'] ?? 'Importada') };
+    return [$fmt, $parsed, $o];
+};
+$r->post('/import/preview', function () use ($parseInput) {
+    $u = uid(); [$fmt, $parsed, $o] = $parseInput(); $o['format'] = $fmt;
+    $res = Importer::run($u, $parsed, $o, false); $res['format'] = $fmt; $res['categories_in_file'] = count($parsed['categories']);
+    if ($fmt === 'csv') { $res['header'] = $parsed['header']; $res['mapping'] = $parsed['mapping']; }
+    return $res;
+});
+$r->post('/import/commit', function () use ($parseInput) {
+    $u = uid(); [$fmt, $parsed, $o] = $parseInput(); $o['format'] = $fmt; $o['filename'] = inp('filename', '');
+    if (!empty($parsed['categories'])) { $cache = []; foreach ($parsed['categories'] as $c) Finance::categoryByPath($u, $c['name'], $cache, $c['kind'] === 'income' ? 1 : -1); }
+    $res = Importer::run($u, $parsed, $o, true); $res['format'] = $fmt; return $res;
+});
+$r->get('/import/batches', fn() => all('SELECT * FROM import_batches WHERE user_id=? ORDER BY id DESC LIMIT 30', [uid()]));
+$r->delete('/import/batches/{id}', function ($p) { $u = uid(); q('DELETE FROM splits WHERE transaction_id IN (SELECT id FROM transactions WHERE user_id=? AND batch_id=?)', [$u, $p['id']]); q('DELETE FROM transactions WHERE user_id=? AND batch_id=?', [$u, $p['id']]); q('DELETE FROM import_batches WHERE id=? AND user_id=?', [$p['id'], $u]); Finance::snapshot($u); return ['ok' => true]; });
+$r->get('/export/{fmt}', function ($p) {
+    $u = uid(); $fmt = $p['fmt'];
+    if ($fmt === 'json') {
+        $d = ['version' => 1, 'exported' => now()]; foreach (['accounts', 'categories', 'transactions', 'splits' => 'SELECT s.* FROM splits s JOIN transactions t ON t.id=s.transaction_id WHERE t.user_id=?', 'rules', 'budgets', 'goals', 'recurring', 'securities', 'investment_tx', 'watchlist'] as $k => $t) $d[is_int($k) ? $t : $k] = all(is_int($k) ? "SELECT * FROM $t WHERE user_id=?" : $t, [$u]);
+        header('Content-Type: application/json'); header('Content-Disposition: attachment; filename="finplanner-backup-' . date('Y-m-d') . '.json"'); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT); exit;
+    }
+    $rows = all('SELECT t.*, a.name an, c.name cn, pc.name pn, ta.name tn FROM transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN categories pc ON pc.id=c.parent_id LEFT JOIN transactions tt ON tt.id=t.transfer_id LEFT JOIN accounts ta ON ta.id=tt.account_id WHERE t.user_id=?' . (!empty($_GET['account_id']) ? ' AND t.account_id=' . (int)$_GET['account_id'] : '') . ' ORDER BY a.name, t.date, t.id', [$u]);
+    $catName = fn($x) => $x['pn'] ? $x['pn'] . ':' . $x['cn'] : ($x['cn'] ?? '');
+    if ($fmt === 'csv') {
+        header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="finplanner-transactions-' . date('Y-m-d') . '.csv"');
+        $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF"); fputcsv($o, ['Date', 'Account', 'Payee', 'Amount', 'Category', 'Tags', 'Memo', 'Check Number', 'Status'], ',', '"', '');
+        foreach ($rows as $x) fputcsv($o, [$x['date'], $x['an'], $x['payee'], number_format($x['amount'] / 100, 2, '.', ''), $x['tn'] ? '[' . $x['tn'] . ']' : $catName($x), $x['tags'], $x['memo'], $x['check_no'], $x['status']], ',', '"', ''); exit;
+    }
+    if ($fmt === 'qif') {
+        header('Content-Type: application/qif'); header('Content-Disposition: attachment; filename="finplanner-' . date('Y-m-d') . '.qif"');
+        $typeMap = ['credit' => 'CCard', 'cash' => 'Cash', 'asset' => 'Oth A', 'liability' => 'Oth L', 'loan' => 'Oth L', 'mortgage' => 'Oth L', 'investment' => 'Bank', 'retirement' => 'Bank'];
+        $by = []; foreach ($rows as $x) $by[$x['an']][] = $x; $accts = array_column(all('SELECT name,type FROM accounts WHERE user_id=?', [$u]), 'type', 'name');
+        echo "!Option:AutoSwitch\n!Account\n"; foreach (array_keys($accts) as $n) echo "N$n\nT" . ($typeMap[$accts[$n]] ?? 'Bank') . "\n^\n"; echo "!Clear:AutoSwitch\n";
+        foreach ($by as $n => $list) { echo "!Account\nN$n\nT" . ($typeMap[$accts[$n]] ?? 'Bank') . "\n^\n!Type:" . ($typeMap[$accts[$n]] ?? 'Bank') . "\n";
+            foreach ($list as $x) { echo 'D' . date('m/d/Y', strtotime($x['date'])) . "\nT" . number_format($x['amount'] / 100, 2, '.', '') . "\n"; if ($x['payee']) echo 'P' . $x['payee'] . "\n"; if ($x['memo']) echo 'M' . $x['memo'] . "\n"; if ($x['check_no']) echo 'N' . $x['check_no'] . "\n"; echo 'C' . ($x['status'] === 'reconciled' ? 'X' : '*') . "\n";
+                if ($x['tn']) echo "L[{$x['tn']}]\n"; elseif ($catName($x)) echo 'L' . $catName($x) . ($x['tags'] ? '/' . str_replace(',', ':', $x['tags']) : '') . "\n";
+                foreach (all('SELECT s.*, c.name FROM splits s LEFT JOIN categories c ON c.id=s.category_id WHERE transaction_id=?', [$x['id']]) as $s) echo 'S' . $s['name'] . "\n$" . number_format($s['amount'] / 100, 2, '.', '') . "\n"; echo "^\n"; } }
+        exit;
+    }
+    throw new ApiError('Formato no soportado', 404);
+});
+
+// ---------- Bank connections ----------
+$r->get('/connections', fn() => all('SELECT id, provider, status, last_sync, error, created_at FROM bank_connections WHERE user_id=?', [uid()]));
+$r->post('/connections/simplefin', function () {
+    $u = uid(); $url = SimpleFin::claim((string)inp('token'));
+    $id = insert('bank_connections', ['user_id' => $u, 'provider' => 'simplefin', 'access_enc' => encryptSecret($url), 'status' => 'active', 'created_at' => now()]);
+    return ['id' => $id] + SimpleFin::sync($u, $id, true);
+});
+$r->post('/connections/{id}/sync', fn($p) => SimpleFin::sync(uid(), (int)$p['id']));
+$r->delete('/connections/{id}', function ($p) { $u = uid(); q('UPDATE accounts SET connection_id=NULL WHERE user_id=? AND connection_id=?', [$u, $p['id']]); q('DELETE FROM bank_connections WHERE id=? AND user_id=?', [$p['id'], $u]); return ['ok' => true]; });
+
+// ---------- Data management ----------
+$r->post('/demo/load', function () { $u = uid(); if ((int)val('SELECT COUNT(*) FROM accounts WHERE user_id=?', [$u]) > 0) throw new ApiError('Ya tienes datos. Borra los datos antes de cargar el ejemplo.'); Seeder::run($u); return ['ok' => true]; });
+$r->post('/data/reset', function () {
+    $u = uid(); foreach (['splits' => 'transaction_id IN (SELECT id FROM transactions WHERE user_id=' . $u . ')'] as $t => $w) q("DELETE FROM $t WHERE $w");
+    foreach (['transactions', 'accounts', 'rules', 'budgets', 'goals', 'recurring', 'securities', 'investment_tx', 'watchlist', 'networth_snapshots', 'bank_connections', 'import_batches'] as $t) q("DELETE FROM $t WHERE user_id=?", [$u]);
+    if (!empty(body()['categories'])) { q('DELETE FROM categories WHERE user_id=?', [$u]); Finance::seedCategories($u); }
+    return ['ok' => true];
+});
+return $r;

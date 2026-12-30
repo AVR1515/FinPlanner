@@ -1,0 +1,122 @@
+<?php
+/** Core domain helpers. */
+class Finance {
+    public const ASSET_TYPES = ['checking', 'savings', 'cash', 'investment', 'retirement', 'asset'];
+    public const LIABILITY_TYPES = ['credit', 'loan', 'mortgage', 'liability'];
+
+    public static function defaultCategories(): array {
+        return [
+            ['Salario', 'income', '#16a34a', []], ['Otros ingresos', 'income', '#22c55e', ['Intereses', 'Reembolsos', 'Regalos recibidos', 'Negocio']],
+            ['Vivienda', 'expense', '#6366f1', ['Hipoteca/Renta', 'Mantenimiento', 'Seguro del hogar', 'Impuesto de propiedad']],
+            ['Servicios', 'expense', '#0ea5e9', ['Electricidad', 'Agua', 'Internet', 'Teléfono', 'Gas']],
+            ['Comida', 'expense', '#f59e0b', ['Supermercado', 'Restaurantes', 'Café', 'Delivery']],
+            ['Transporte', 'expense', '#14b8a6', ['Gasolina', 'Seguro del auto', 'Mantenimiento auto', 'Transporte público', 'Estacionamiento']],
+            ['Salud', 'expense', '#ef4444', ['Médico', 'Farmacia', 'Seguro médico', 'Gimnasio']],
+            ['Compras', 'expense', '#a855f7', ['Ropa', 'Electrónica', 'Hogar', 'Regalos']],
+            ['Entretenimiento', 'expense', '#ec4899', ['Streaming', 'Cine y eventos', 'Viajes', 'Pasatiempos']],
+            ['Educación', 'expense', '#3b82f6', []], ['Mascotas', 'expense', '#84cc16', []],
+            ['Cuidado personal', 'expense', '#f97316', []], ['Impuestos', 'expense', '#64748b', []],
+            ['Seguros', 'expense', '#0891b2', []], ['Deudas', 'expense', '#dc2626', ['Intereses', 'Pago de préstamo']],
+            ['Ahorro e inversión', 'expense', '#059669', []], ['Donaciones', 'expense', '#d946ef', []], ['Sin categoría', 'expense', '#94a3b8', []],
+        ];
+    }
+    public static function seedCategories(int $uid): void {
+        foreach (self::defaultCategories() as [$name, $kind, $color, $subs]) {
+            $id = insert('categories', ['user_id' => $uid, 'name' => $name, 'kind' => $kind, 'color' => $color, 'budget_type' => in_array($name, ['Vivienda', 'Servicios', 'Seguros', 'Deudas']) ? 'fixed' : 'flex']);
+            foreach ($subs as $s) insert('categories', ['user_id' => $uid, 'name' => $s, 'parent_id' => $id, 'kind' => $kind, 'color' => $color]);
+        }
+    }
+    /** Finds or creates a category from "Parent:Child" path. */
+    public static function categoryByPath(int $uid, string $path, array &$cache, ?int $amountSign = null): ?int {
+        $path = trim($path); if ($path === '') return null;
+        $key = strtolower($path); if (isset($cache[$key])) return $cache[$key];
+        $parts = array_map('trim', explode(':', $path)); $parent = null; $id = null; $acc = '';
+        foreach ($parts as $p) {
+            $acc .= strtolower($p) . ':';
+            if (isset($cache[$acc])) { $id = $cache[$acc]; $parent = $id; continue; }
+            $row = one('SELECT id FROM categories WHERE user_id=? AND LOWER(name)=? AND ' . ($parent ? 'parent_id=?' : 'parent_id IS NULL'), $parent ? [$uid, strtolower($p), $parent] : [$uid, strtolower($p)]);
+            if (!$row && !$parent) $row = one('SELECT id FROM categories WHERE user_id=? AND LOWER(name)=?', [$uid, strtolower($p)]);
+            $id = $row ? (int)$row['id'] : insert('categories', ['user_id' => $uid, 'name' => $p, 'parent_id' => $parent, 'kind' => ($amountSign ?? -1) > 0 ? 'income' : 'expense', 'color' => '#94a3b8']);
+            $cache[$acc] = $id; $parent = $id;
+        }
+        return $cache[$key] = $id;
+    }
+    public static function applyRules(int $uid, string $payee, ?int $cat, string $tags = '', ?array $rules = null): array {
+        $rules ??= all('SELECT * FROM rules WHERE user_id=? ORDER BY id', [$uid]);
+        foreach ($rules as $r) {
+            $p = strtolower($r['pattern']); $s = strtolower($payee);
+            $hit = match ($r['match_type']) { 'equals' => $s === $p, 'starts' => str_starts_with($s, $p), default => $p !== '' && str_contains($s, $p) };
+            if ($hit) {
+                if ($r['rename_to']) $payee = $r['rename_to'];
+                if ($r['category_id'] && !$cat) $cat = (int)$r['category_id'];
+                if ($r['tags']) $tags = trim($tags . ',' . $r['tags'], ',');
+                break;
+            }
+        }
+        return [$payee, $cat, $tags];
+    }
+    /** Account balance in cents (investment accounts include holdings market value). */
+    public static function balances(int $uid): array {
+        $accts = all('SELECT * FROM accounts WHERE user_id=? ORDER BY sort, id', [$uid]);
+        $sums = array_column(all('SELECT account_id, SUM(amount) s, COUNT(*) c, MAX(date) d FROM transactions WHERE user_id=? GROUP BY account_id', [$uid]), null, 'account_id');
+        $hold = self::holdingsValueByAccount($uid);
+        foreach ($accts as &$a) {
+            $s = $sums[$a['id']] ?? ['s' => 0, 'c' => 0, 'd' => null];
+            $a['balance'] = (int)$a['opening_balance'] + (int)$s['s'] + ($hold[$a['id']] ?? 0);
+            $a['tx_count'] = (int)$s['c']; $a['last_tx'] = $s['d'];
+            $a['is_asset'] = in_array($a['type'], self::ASSET_TYPES, true);
+            foreach (['id', 'closed', 'hidden', 'sort'] as $k) $a[$k] = (int)$a[$k];
+            $a['opening_balance'] = (int)$a['opening_balance'];
+        }
+        return $accts;
+    }
+    public static function positions(int $uid, ?int $accountId = null): array {
+        $sql = 'SELECT i.account_id, i.security_id, s.symbol, s.name, s.type, s.price, s.price_date, i.action, i.quantity, i.amount, i.fees FROM investment_tx i LEFT JOIN securities s ON s.id=i.security_id WHERE i.user_id=?';
+        $p = [$uid]; if ($accountId) { $sql .= ' AND i.account_id=?'; $p[] = $accountId; }
+        $sql .= ' ORDER BY i.date, i.id';
+        $pos = [];
+        foreach (all($sql, $p) as $r) {
+            if (!$r['security_id']) continue;
+            $k = $r['account_id'] . ':' . $r['security_id'];
+            $pos[$k] ??= ['account_id' => (int)$r['account_id'], 'security_id' => (int)$r['security_id'], 'symbol' => $r['symbol'], 'name' => $r['name'], 'type' => $r['type'], 'price' => (int)$r['price'], 'price_date' => $r['price_date'], 'quantity' => 0.0, 'cost' => 0.0, 'income' => 0];
+            $q = (float)$r['quantity']; $a = abs((int)$r['amount']);
+            switch ($r['action']) {
+                case 'buy': case 'reinvest': case 'add': $pos[$k]['quantity'] += $q; $pos[$k]['cost'] += $a + (int)$r['fees']; break;
+                case 'sell': case 'remove':
+                    $avg = $pos[$k]['quantity'] > 0 ? $pos[$k]['cost'] / $pos[$k]['quantity'] : 0;
+                    $pos[$k]['quantity'] -= $q; $pos[$k]['cost'] -= $avg * $q; break;
+                case 'split': if ($q > 0) $pos[$k]['quantity'] *= $q; break;
+                case 'div': $pos[$k]['income'] += $a; break;
+            }
+        }
+        $out = [];
+        foreach ($pos as $p) {
+            if ($p['quantity'] < 1e-9) continue;
+            $p['value'] = (int)round($p['quantity'] * $p['price']); $p['cost'] = (int)round($p['cost']);
+            $p['gain'] = $p['value'] - $p['cost'];
+            $p['gain_pct'] = $p['cost'] > 0 ? round($p['gain'] / $p['cost'] * 100, 2) : 0;
+            $out[] = $p;
+        }
+        return $out;
+    }
+    public static function holdingsValueByAccount(int $uid): array {
+        $r = []; foreach (self::positions($uid) as $p) $r[$p['account_id']] = ($r[$p['account_id']] ?? 0) + $p['value']; return $r;
+    }
+    public static function networth(int $uid): array {
+        $a = 0; $l = 0;
+        foreach (self::balances($uid) as $x) { if ($x['closed']) continue; if ($x['is_asset']) $a += $x['balance']; else $l += abs($x['balance']); }
+        return ['assets' => $a, 'liabilities' => $l, 'net' => $a - $l];
+    }
+    public static function snapshot(int $uid): void {
+        $n = self::networth($uid); $d = gmdate('Y-m-d');
+        q('DELETE FROM networth_snapshots WHERE user_id=? AND date=?', [$uid, $d]);
+        insert('networth_snapshots', ['user_id' => $uid, 'date' => $d, 'assets' => $n['assets'], 'liabilities' => $n['liabilities']]);
+    }
+    public static function nextDate(string $date, string $freq): string {
+        $d = new DateTime($date);
+        $map = ['weekly' => 'P7D', 'biweekly' => 'P14D', 'monthly' => 'P1M', 'quarterly' => 'P3M', 'yearly' => 'P1Y'];
+        if ($freq === 'semimonthly') { return $d->modify('+15 days')->format('Y-m-d'); }
+        if ($freq === 'monthly') { $day = (int)$d->format('j'); $d->modify('first day of next month'); $d->setDate((int)$d->format('Y'), (int)$d->format('n'), min($day, (int)$d->format('t'))); return $d->format('Y-m-d'); }
+        return $d->add(new DateInterval($map[$freq] ?? 'P1M'))->format('Y-m-d');
+    }
+}

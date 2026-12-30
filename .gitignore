@@ -1,0 +1,5 @@
+storage/*
+!storage/.gitkeep
+api/config.local.php
+node_modules/
+*.log

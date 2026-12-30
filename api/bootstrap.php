@@ -1,0 +1,103 @@
+<?php
+declare(strict_types=1);
+
+$GLOBALS['cfg'] = require __DIR__ . '/config.php';
+date_default_timezone_set('UTC');
+spl_autoload_register(function ($c) { $f = __DIR__ . '/lib/' . $c . '.php'; if (is_file($f)) require $f; });
+
+function cfg(string $k) { return $GLOBALS['cfg'][$k] ?? null; }
+
+function db(): PDO {
+    static $pdo = null;
+    if ($pdo) return $pdo;
+    if (cfg('db_driver') === 'mysql') {
+        $pdo = new PDO(cfg('mysql_dsn'), cfg('mysql_user'), cfg('mysql_pass'));
+    } else {
+        $path = cfg('sqlite_path');
+        if (!is_dir(dirname($path))) mkdir(dirname($path), 0775, true);
+        $pdo = new PDO('sqlite:' . $path);
+        $pdo->exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;');
+    }
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    migrate($pdo);
+    return $pdo;
+}
+
+function migrate(PDO $pdo): void {
+    $mysql = cfg('db_driver') === 'mysql';
+    try { $pdo->query('SELECT 1 FROM users LIMIT 1'); return; } catch (Throwable $e) {}
+    $sql = file_get_contents(__DIR__ . '/../database/schema.sql');
+    $sql = str_replace(['{PK}', '{TEXT}'], [$mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT', $mysql ? 'LONGTEXT' : 'TEXT'], $sql);
+    if ($mysql) $sql = str_replace('DOUBLE PRECISION', 'DOUBLE', $sql);
+    foreach (array_filter(array_map('trim', explode(';', $sql))) as $stmt) $pdo->exec($stmt);
+}
+
+function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare($sql); $s->execute($p); return $s; }
+function all(string $sql, array $p = []): array { return q($sql, $p)->fetchAll(); }
+function one(string $sql, array $p = []): ?array { $r = q($sql, $p)->fetch(); return $r ?: null; }
+function val(string $sql, array $p = []) { $r = q($sql, $p)->fetch(PDO::FETCH_NUM); return $r ? $r[0] : null; }
+function insert(string $table, array $data): int {
+    $cols = implode(',', array_keys($data));
+    $ph = implode(',', array_fill(0, count($data), '?'));
+    q("INSERT INTO $table ($cols) VALUES ($ph)", array_values($data));
+    return (int)db()->lastInsertId();
+}
+function now(): string { return gmdate('Y-m-d H:i:s'); }
+
+class ApiError extends Exception { public function __construct(string $m, public int $status = 400) { parent::__construct($m); } }
+
+function jsonOut($data, int $status = 200): never {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    exit;
+}
+function body(): array {
+    static $b = null;
+    if ($b === null) { $raw = file_get_contents('php://input'); $b = $raw ? (json_decode($raw, true) ?: []) : []; }
+    return $b;
+}
+function inp(string $k, $default = null) { $b = body(); return $b[$k] ?? $_GET[$k] ?? $default; }
+function cents($v): int { return (int)round(((float)$v) * 100); }
+
+// ---------- Sessions, auth, CSRF ----------
+function startSession(): void {
+    if (session_status() === PHP_SESSION_ACTIVE) return;
+    session_name('fp_sid');
+    session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS'])]);
+    session_start();
+    if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(16));
+}
+function uid(): int {
+    startSession();
+    if (empty($_SESSION['uid'])) throw new ApiError('No autenticado', 401);
+    return (int)$_SESSION['uid'];
+}
+function checkCsrf(): void {
+    startSession();
+    if (in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        $t = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!hash_equals($_SESSION['csrf'], $t)) throw new ApiError('Token CSRF inválido', 403);
+    }
+}
+
+// ---------- Secret encryption for bank tokens ----------
+function appKey(): string {
+    $k = cfg('app_key');
+    if (!$k) {
+        $f = __DIR__ . '/../storage/app.key';
+        if (!is_file($f)) { @mkdir(dirname($f), 0775, true); file_put_contents($f, bin2hex(random_bytes(32))); @chmod($f, 0600); }
+        $k = trim(file_get_contents($f));
+    }
+    return hash('sha256', $k, true);
+}
+function encryptSecret(string $plain): string {
+    $iv = random_bytes(12); $tag = '';
+    $c = openssl_encrypt($plain, 'aes-256-gcm', appKey(), OPENSSL_RAW_DATA, $iv, $tag);
+    return base64_encode($iv . $tag . $c);
+}
+function decryptSecret(string $enc): string {
+    $r = base64_decode($enc); $iv = substr($r, 0, 12); $tag = substr($r, 12, 16);
+    return (string)openssl_decrypt(substr($r, 28), 'aes-256-gcm', appKey(), OPENSSL_RAW_DATA, $iv, $tag);
+}

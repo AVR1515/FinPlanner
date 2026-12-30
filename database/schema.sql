@@ -1,0 +1,175 @@
+-- FinPlanner schema (portable SQLite / MySQL). {PK} and {TEXT} are replaced by the migrator.
+-- Money is stored as integer cents.
+CREATE TABLE IF NOT EXISTS users (
+  id {PK},
+  email VARCHAR(190) NOT NULL UNIQUE,
+  name VARCHAR(120) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  settings {TEXT},
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS accounts (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  type VARCHAR(20) NOT NULL,
+  institution VARCHAR(120),
+  currency VARCHAR(3) NOT NULL DEFAULT 'USD',
+  opening_balance BIGINT NOT NULL DEFAULT 0,
+  closed INTEGER NOT NULL DEFAULT 0,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  sort INTEGER NOT NULL DEFAULT 0,
+  external_id VARCHAR(190),
+  connection_id INTEGER,
+  last_synced VARCHAR(25),
+  notes {TEXT},
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE INDEX idx_accounts_user ON accounts(user_id);
+CREATE TABLE IF NOT EXISTS categories (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  parent_id INTEGER,
+  kind VARCHAR(10) NOT NULL DEFAULT 'expense',
+  color VARCHAR(9),
+  budget_type VARCHAR(10) NOT NULL DEFAULT 'flex'
+);
+CREATE INDEX idx_categories_user ON categories(user_id);
+CREATE TABLE IF NOT EXISTS transactions (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  account_id INTEGER NOT NULL,
+  date VARCHAR(10) NOT NULL,
+  amount BIGINT NOT NULL,
+  payee VARCHAR(190),
+  original_payee VARCHAR(190),
+  category_id INTEGER,
+  memo VARCHAR(500),
+  check_no VARCHAR(20),
+  status VARCHAR(12) NOT NULL DEFAULT 'cleared',
+  transfer_id INTEGER,
+  external_id VARCHAR(190),
+  batch_id INTEGER,
+  is_split INTEGER NOT NULL DEFAULT 0,
+  tags VARCHAR(300),
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE INDEX idx_tx_user_date ON transactions(user_id, date);
+CREATE INDEX idx_tx_account ON transactions(account_id, date);
+CREATE INDEX idx_tx_ext ON transactions(user_id, external_id);
+CREATE TABLE IF NOT EXISTS splits (
+  id {PK},
+  transaction_id INTEGER NOT NULL,
+  category_id INTEGER,
+  amount BIGINT NOT NULL,
+  memo VARCHAR(300)
+);
+CREATE INDEX idx_splits_tx ON splits(transaction_id);
+CREATE TABLE IF NOT EXISTS rules (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  match_type VARCHAR(10) NOT NULL DEFAULT 'contains',
+  pattern VARCHAR(190) NOT NULL,
+  rename_to VARCHAR(190),
+  category_id INTEGER,
+  tags VARCHAR(300)
+);
+CREATE TABLE IF NOT EXISTS budgets (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  category_id INTEGER NOT NULL,
+  month VARCHAR(7) NOT NULL,
+  amount BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX idx_budget_unique ON budgets(user_id, category_id, month);
+CREATE TABLE IF NOT EXISTS goals (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  kind VARCHAR(10) NOT NULL DEFAULT 'save',
+  target BIGINT NOT NULL,
+  current BIGINT NOT NULL DEFAULT 0,
+  account_id INTEGER,
+  target_date VARCHAR(10),
+  monthly BIGINT NOT NULL DEFAULT 0,
+  color VARCHAR(9),
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recurring (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  kind VARCHAR(10) NOT NULL DEFAULT 'bill',
+  name VARCHAR(120) NOT NULL,
+  amount BIGINT NOT NULL,
+  frequency VARCHAR(12) NOT NULL DEFAULT 'monthly',
+  next_date VARCHAR(10) NOT NULL,
+  account_id INTEGER,
+  category_id INTEGER,
+  autopay INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS securities (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  symbol VARCHAR(20) NOT NULL,
+  name VARCHAR(120),
+  type VARCHAR(20) NOT NULL DEFAULT 'stock',
+  price BIGINT NOT NULL DEFAULT 0,
+  price_date VARCHAR(10)
+);
+CREATE TABLE IF NOT EXISTS investment_tx (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  account_id INTEGER NOT NULL,
+  security_id INTEGER,
+  date VARCHAR(10) NOT NULL,
+  action VARCHAR(12) NOT NULL,
+  quantity DOUBLE PRECISION NOT NULL DEFAULT 0,
+  price BIGINT NOT NULL DEFAULT 0,
+  fees BIGINT NOT NULL DEFAULT 0,
+  amount BIGINT NOT NULL DEFAULT 0,
+  memo VARCHAR(300)
+);
+CREATE INDEX idx_invtx_account ON investment_tx(account_id);
+CREATE TABLE IF NOT EXISTS watchlist (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  symbol VARCHAR(20) NOT NULL,
+  name VARCHAR(120),
+  price BIGINT NOT NULL DEFAULT 0,
+  prev_close BIGINT NOT NULL DEFAULT 0,
+  target_price BIGINT,
+  note VARCHAR(300)
+);
+CREATE TABLE IF NOT EXISTS networth_snapshots (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  date VARCHAR(10) NOT NULL,
+  assets BIGINT NOT NULL,
+  liabilities BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX idx_nw_unique ON networth_snapshots(user_id, date);
+CREATE TABLE IF NOT EXISTS bank_connections (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  provider VARCHAR(20) NOT NULL,
+  access_enc {TEXT} NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'active',
+  last_sync VARCHAR(25),
+  error VARCHAR(300),
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS import_batches (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  filename VARCHAR(190),
+  format VARCHAR(10),
+  tx_count INTEGER NOT NULL DEFAULT 0,
+  created_at VARCHAR(25) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id {PK},
+  ip VARCHAR(45) NOT NULL,
+  at INTEGER NOT NULL
+);
