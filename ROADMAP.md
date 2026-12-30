@@ -317,3 +317,7 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Planificación → «¿Puedo permitírmelo?»: compra al contado o a cuotas (inicial, interés, meses, cuándo). Veredicto (sí / ajustado / no) con los motivos, efectivo de los próximos 90 días con y sin la compra, colchón en meses, ahorro mensual, costo real con intereses y efecto en tus metas. API `GET /afford/base`.
 - Dashboard: tarjeta «Fondo de emergencia» (meses de gastos cubiertos con efectivo y ahorros, cuánto falta para 3 y 6 meses).
 - Dashboard: diseños listos (Completo, Esencial, Ahorro y deudas, Inversión) y «Modo enfoque» con solo resumen, cifras, plan y facturas.
+
+## Hito 43 — Dashboard como panorama + panel de decisiones
+- Dashboard reducido a lo esencial y ordenado por prioridad: Patrimonio, Transacciones recientes, Cifras del mes, Plan de gastos, Principales categorías, Facturas e ingresos, Inversiones, Salud financiera. Sigue siendo personalizable (orden, ocultar, diseños listos, modo enfoque).
+- Lo que sirve para decidir salió a Planificación → Panorama (nueva pestaña inicial): resumen del día, flujo de efectivo proyectado, fondo de emergencia, qué cambió y accesos a simulador de compras, deudas, crédito y análisis.

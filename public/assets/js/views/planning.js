@@ -2,8 +2,9 @@ import { get, post, state, esc, icon, money, toCents, toDollars, formData, fmtDa
 import { lineChart, barChart, scoreGauge } from '../charts.js';
 import { renderWhatIf } from './whatif.js';
 import { renderAfford } from './afford.js';
+import { renderPanorama } from './decisions.js';
 
-const TABS = [['retire', 'Jubilación'], ['credit', 'Puntaje de crédito'], ['debt', 'Pago de deudas'], ['afford', '¿Puedo permitírmelo?'], ['whatif', '¿Qué pasa si…?'], ['loan', 'Préstamo / hipoteca'], ['grow', 'Ahorro e interés compuesto'], ['fire', 'Independencia financiera']];
+const TABS = [['panorama', 'Panorama'], ['retire', 'Jubilación'], ['credit', 'Puntaje de crédito'], ['debt', 'Pago de deudas'], ['afford', '¿Puedo permitírmelo?'], ['whatif', '¿Qué pasa si…?'], ['loan', 'Préstamo / hipoteca'], ['grow', 'Ahorro e interés compuesto'], ['fire', 'Independencia financiera']];
 const store = (k, d) => ({ ...d, ...(JSON.parse(localStorage.getItem('fp_plan_' + k) || '{}')) });
 const save = (k, v) => localStorage.setItem('fp_plan_' + k, JSON.stringify(v));
 const num = (v) => parseFloat(v) || 0;
@@ -11,12 +12,12 @@ const field = (label, name, v, hint = '', step = 'any') => `<label class="field"
 const stat = (l, v, c = '', d = '') => `<div class="card pad stat"><div class="label">${l}</div><div class="value num ${c}">${v}</div>${d ? `<div class="delta">${d}</div>` : ''}</div>`;
 
 export async function render(el, { sub }) {
-  let tab = sub[0] || 'retire'; const nw = await get('/networth'); const inv = nw.accounts.filter((a) => ['investment', 'retirement'].includes(a.type)).reduce((s, a) => s + a.balance, 0);
+  let tab = sub[0] || 'panorama'; const nw = await get('/networth'); const inv = nw.accounts.filter((a) => ['investment', 'retirement'].includes(a.type)).reduce((s, a) => s + a.balance, 0);
   const debts = nw.accounts.filter((a) => ['credit', 'loan', 'mortgage'].includes(a.type) && a.balance < 0);
   const draw = () => {
     el.innerHTML = `<div class="page-head"><div><h1>Herramientas de planificación</h1><p>Proyecta tu futuro con escenarios "¿qué pasaría si…?"</p></div></div><div class="tabs" style="margin-bottom:18px">${TABS.map(([k, l]) => `<button data-t="${k}" class="${tab === k ? 'active' : ''}">${l}</button>`).join('')}</div><div id="tool"></div>`;
     el.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { tab = b.dataset.t; history.replaceState(null, '', '#/planning/' + tab); draw(); }));
-    tab === 'afford' ? renderAfford(el.querySelector('#tool')) : tab === 'whatif' ? renderWhatIf(el.querySelector('#tool')) : ({ retire, credit, debt, loan, grow, fire })[tab](el.querySelector('#tool'));
+    tab === 'panorama' ? renderPanorama(el.querySelector('#tool')) : tab === 'afford' ? renderAfford(el.querySelector('#tool')) : tab === 'whatif' ? renderWhatIf(el.querySelector('#tool')) : ({ retire, credit, debt, loan, grow, fire })[tab](el.querySelector('#tool'));
   };
 
   function layout(t, formHtml, key, compute) {

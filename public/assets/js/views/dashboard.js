@@ -5,13 +5,11 @@ import { accountsPanelHTML, bindAccountsPanel } from './acctpanel.js';
 
 // id → [title, size, link]
 const WIDGETS = {
-  briefing: ['Resumen del día', 2], kpis: ['Cifras del mes', 2], cashproj: ['Flujo de efectivo proyectado', 2], changes: ['Qué cambió', 1], emergency: ['Fondo de emergencia', 1],
-  health: ['Salud financiera', 1], networth: ['Patrimonio', 2], recent: ['Transacciones recientes', 1], plan: ['Plan de gastos', 2], topcats: ['Principales categorías', 1],
-  review: ['Revisar transacciones', 1], income6: ['Ingresos (6 meses)', 1], spending6: ['Gastos (6 meses)', 1], bills: ['Facturas e ingresos', 1], investments: ['Inversiones', 1],
-  holdings: ['Movimientos del día', 1], credit: ['Puntaje de crédito', 1], alerts: ['Alertas e ideas', 1],
+  networth: ['Patrimonio', 2], recent: ['Transacciones recientes', 1], kpis: ['Cifras del mes', 2], plan: ['Plan de gastos', 2], topcats: ['Principales categorías', 1],
+  bills: ['Facturas e ingresos', 1], investments: ['Inversiones', 1], health: ['Salud financiera', 1],
 };
 const DEFAULT_ORDER = Object.keys(WIDGETS);
-const PRESETS = { 'Completo': DEFAULT_ORDER, 'Esencial': ['briefing', 'kpis', 'plan', 'bills', 'networth', 'recent'], 'Ahorro y deudas': ['briefing', 'kpis', 'emergency', 'cashproj', 'plan', 'health', 'networth'], 'Inversión': ['networth', 'investments', 'holdings', 'kpis', 'health'] };
+const PRESETS = { 'Completo': DEFAULT_ORDER, 'Esencial': ['networth', 'recent', 'kpis', 'plan'], 'Gasto y plan': ['kpis', 'plan', 'topcats', 'recent', 'bills'], 'Inversión': ['networth', 'investments', 'kpis', 'health'] };
 const cfg = () => { const c = state.settings.dashboard || {}; const order = [...(c.order || []).filter((k) => WIDGETS[k]), ...DEFAULT_ORDER.filter((k) => !(c.order || []).includes(k))]; return { order, hidden: c.hidden || [] }; };
 
 export async function render(el) {
@@ -51,7 +49,7 @@ export async function render(el) {
     return `<div class="card-head"><div><h2>Patrimonio</h2><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-top:4px"><b class="num" style="font-size:26px">${money(cur, { round: true })}</b><span class="chip ${ch >= 0 ? 'pos' : 'neg'}">${ch >= 0 ? '▲' : '▼'} ${money(Math.abs(ch), { round: true })} (${Math.abs(p).toFixed(1)}%)</span></div></div><div class="actions"><span class="muted">${d.accounts.filter((a) => !a.closed).length} cuentas</span><select class="input sm" id="nw-range" style="width:auto"><option value="ytd" ${range.v === 'ytd' ? 'selected' : ''}>Este año</option><option value="12m" ${range.v === '12m' ? 'selected' : ''}>12 meses</option><option value="all" ${range.v === 'all' ? 'selected' : ''}>Todo</option></select></div></div><div class="card-body">${s.length > 1 ? lineChart({ labels: s.map((x) => fmtDate(x.date, { month: 'short', year: '2-digit' })), series: [{ name: 'Patrimonio neto', color: '#4f46e5', values: s.map(v) }], height: 250, width: 560, zoom: true }) : '<div class="sub">Historial en construcción.</div>'}</div>`; };
 
   const draw = () => {
-    const c = cfg(); const focus = localStorage.fp_focus === '1'; const vis = focus ? ['briefing', 'kpis', 'plan', 'bills'].filter((k) => !c.hidden.includes(k) || true) : c.order.filter((k) => !c.hidden.includes(k));
+    const c = cfg(); const focus = localStorage.fp_focus === '1'; const vis = focus ? ['networth', 'recent', 'kpis', 'plan'] : c.order.filter((k) => !c.hidden.includes(k));
     el.innerHTML = `<div class="${focus ? '' : 'with-panel'}">${focus ? '' : `<div>${accountsPanelHTML('')}</div>`}<div><div class="page-head" style="margin-bottom:16px"><div><h1>Hola, ${esc(state.user.name.split(' ')[0])} 👋</h1></div><span class="actions" style="gap:8px"><button class="btn ${focus ? 'primary' : ''}" id="focus" title="Solo lo esencial: resumen, cifras, plan y facturas">${icon('eye', 'sm')} ${focus ? 'Salir del modo enfoque' : 'Modo enfoque'}</button><button class="btn" id="custom">${icon('settings', 'sm')} Personalizar</button></span></div><div class="dash-grid">${vis.filter((k) => !((k === 'investments' || k === 'holdings') && !d.positions.length)).map((k) => `<div class="${WIDGETS[k][1] === 2 ? 'w2' : ''}">${W[k]()}</div>`).join('')}</div></div></div>`;
     const bindNw = () => { const nw = el.querySelector('#w-nw'); if (!nw) return; nw.innerHTML = nwCard(); nw.querySelector('#nw-range').onchange = (e) => { range.v = e.target.value; bindNw(); }; };
     bindNw();
