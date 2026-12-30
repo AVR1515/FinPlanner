@@ -91,28 +91,92 @@ class Reports {
     }
     /** Financial health score: Control, Growth, Resilience (0-100 each). */
     public static function health(int $uid): array {
-        $clamp = fn($v) => max(0, min(1, $v)); $tips = [];
-        // Control: budget adherence, categorised spending, no overdue bills
+        $clamp = fn($v) => max(0, min(1, $v)); $tips = []; $to100 = fn($v) => (int)round(100 * $clamp($v));
+        $lab = fn($v) => $v >= 80 ? 'Excelente' : ($v >= 60 ? 'Bien' : ($v >= 40 ? 'Regular' : 'Necesita mejorar'));
         $b = self::budgetFor($uid, date('Y-m')); $budgeted = array_filter($b['categories'], fn($c) => $c['budget'] > 0);
         $adh = $budgeted ? count(array_filter($budgeted, fn($c) => $c['spent'] <= $c['budget'])) / count($budgeted) : 0.5;
         $tot = max(1, (int)val('SELECT COUNT(*) FROM transactions WHERE user_id=? AND transfer_id IS NULL AND date>=?', [$uid, date('Y-m-d', strtotime('-90 days'))]));
         $unc = (int)val('SELECT COUNT(*) FROM transactions WHERE user_id=? AND transfer_id IS NULL AND category_id IS NULL AND is_split=0 AND date>=?', [$uid, date('Y-m-d', strtotime('-90 days'))]);
         $overdue = (int)val('SELECT COUNT(*) FROM recurring WHERE user_id=? AND kind=? AND active=1 AND next_date<?', [$uid, 'bill', date('Y-m-d', strtotime('-3 days'))]);
-        $control = (int)round(100 * (0.5 * $adh + 0.3 * $clamp(1 - ($unc / $tot) * 4) + 0.2 * ($overdue ? 0.3 : 1)));
-        if ($adh < 0.8) $tips[] = 'Ajusta las categorías que superan su plan de gastos.'; if ($unc / $tot > 0.1) $tips[] = 'Categoriza tus transacciones pendientes.'; if ($overdue) $tips[] = 'Tienes facturas vencidas sin registrar.';
-        // Growth: savings rate (last 3 full months) and net worth trend
-        $m = self::monthly($uid, 4); array_pop($m); $inc = array_sum(array_column($m, 'income')); $exp = array_sum(array_column($m, 'expense')); $rate = $inc > 0 ? ($inc - $exp) / $inc : 0;
-        $h = all('SELECT assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$uid]); $trend = 0;
-        if (count($h) > 1) { $a = $h[0]['assets'] - $h[0]['liabilities']; $z = end($h); $z = $z['assets'] - $z['liabilities']; $trend = $a != 0 ? ($z - $a) / abs($a) : 0; }
-        $growth = (int)round(100 * (0.6 * $clamp($rate / 0.2) + 0.4 * $clamp($trend / 0.1)));
+        $m = self::monthly($uid, 7); array_pop($m); $inc = array_sum(array_column($m, 'income')); $exp = array_sum(array_column($m, 'expense')); $rate = $inc > 0 ? ($inc - $exp) / $inc : 0; $nm = max(1, count($m));
+        // Control
+        $ratio = $inc > 0 ? $exp / $inc : 1;
+        $spendRate = $to100(0.5 * $clamp(1 - ($ratio - 0.5) / 0.5) + 0.35 * $adh + 0.15 * $clamp(1 - ($unc / $tot) * 4));
+        $positive = count(array_filter($m, fn($x) => $x['income'] >= $x['expense'])) / $nm;
+        $cashFlow = $to100(0.5 * $positive + 0.5 * $clamp($rate / 0.2));
+        // Growth
+        $h = all('SELECT assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$uid]); $trend = 0; $n = Finance::networth($uid);
+        if (count($h) > 1) { $a0 = $h[0]['assets'] - $h[0]['liabilities']; $trend = $a0 != 0 ? ($n['net'] - $a0) / abs($a0) : ($n['net'] > 0 ? 0.1 : 0); }
+        $nwScore = $to100(($n['net'] > 0 ? 0.3 : 0) + 0.7 * $clamp(($trend + 0.05) / 0.15));
+        $dr = $n['assets'] > 0 ? $n['liabilities'] / $n['assets'] : ($n['liabilities'] > 0 ? 1 : 0);
+        $debt = $to100(1 - $dr / 0.6);
+        // Resilience
+        $bal = array_filter(Finance::balances($uid), fn($a) => !$a['closed']); $sav = 0; $cash = 0;
+        foreach ($bal as $a) { if ($a['type'] === 'savings') $sav += $a['balance']; if (in_array($a['type'], ['checking', 'cash'])) $cash += $a['balance']; }
+        $avgExp = max(1, $exp / $nm); $months = ($sav + $cash) / $avgExp; $cm = $cash / $avgExp;
+        $cushion = $to100($months / 6);
+        $liquidity = $to100($cm < 1 ? $cm : ($cm <= 3 ? 1 : 1 - ($cm - 3) / 6));
+        $pillar = fn($a, $b) => (int)round(($a + $b) / 2);
+        $control = $pillar($spendRate, $cashFlow); $growth = $pillar($nwScore, $debt); $res = $pillar($cushion, $liquidity);
+        if ($adh < 0.8) $tips[] = 'Ajusta las categorías que superan su plan de gastos.';
+        if ($unc / $tot > 0.1) $tips[] = 'Categoriza tus transacciones pendientes.';
+        if ($overdue) $tips[] = 'Tienes facturas vencidas: pagarlas evita cargos por mora.';
         if ($rate < 0.1) $tips[] = 'Intenta ahorrar al menos 10% de tus ingresos.';
-        // Resilience: emergency fund months + debt/asset ratio
-        $bal = Finance::balances($uid); $liquid = 0; foreach ($bal as $a) if (!$a['closed'] && in_array($a['type'], ['checking', 'savings', 'cash'])) $liquid += $a['balance'];
-        $avgExp = max(1, count($m) ? $exp / count($m) : 1); $months = $liquid / $avgExp; $n = Finance::networth($uid); $ratio = $n['assets'] > 0 ? $n['liabilities'] / $n['assets'] : 1;
-        $res = (int)round(100 * (0.6 * $clamp($months / 6) + 0.4 * (1 - $clamp($ratio / 0.6))));
         if ($months < 3) $tips[] = 'Construye un fondo de emergencia de 3 a 6 meses de gastos.';
+        if ($dr > 0.5) $tips[] = 'Tu deuda es alta frente a tus activos; prioriza reducirla.';
         $score = (int)round(($control + $growth + $res) / 3);
-        return ['score' => $score, 'label' => $score >= 80 ? 'Excelente' : ($score >= 60 ? 'Bueno' : ($score >= 40 ? 'Regular' : 'Por mejorar')), 'control' => $control, 'growth' => $growth, 'resilience' => $res, 'emergency_months' => round($months, 1), 'savings_rate' => round($rate * 100, 1), 'tips' => array_slice($tips, 0, 3)];
+        $sub = fn($k, $t, $q, $v, $why) => ['key' => $k, 'title' => $t, 'question' => $q, 'score' => $v, 'label' => $lab($v), 'detail' => $why];
+        $pct = fn($x) => round($x * 100, 1);
+        $stage = $dr > 0.5 ? 'Reduciendo deudas' : ($months < 3 ? 'Construyendo tu base' : ($rate >= 0.2 ? 'Acelerando tu crecimiento' : 'Construyendo patrimonio'));
+        return ['score' => $score, 'label' => $lab($score), 'control' => $control, 'growth' => $growth, 'resilience' => $res, 'emergency_months' => round($months, 1), 'savings_rate' => $pct($rate), 'tips' => $tips, 'life_stage' => $stage,
+            'pillars' => [
+                ['key' => 'control', 'title' => 'Control', 'desc' => 'Tu manejo del dinero día a día.', 'score' => $control, 'subs' => [
+                    $sub('spending_rate', 'Tasa de gasto', '¿Estoy gastando demasiado?', $spendRate, 'Gastas ' . $pct($ratio) . '% de tus ingresos; ' . count($budgeted) . ' categorías con plan, ' . round($adh * 100) . '% dentro del límite.'),
+                    $sub('cash_flow', 'Flujo de efectivo', '¿Mis finanzas son estables mes a mes?', $cashFlow, 'En ' . round($positive * 100) . '% de los últimos meses ingresaste más de lo que gastaste. Tasa de ahorro: ' . $pct($rate) . '%.')]],
+                ['key' => 'growth', 'title' => 'Crecimiento', 'desc' => 'Tu progreso hacia un mejor futuro financiero.', 'score' => $growth, 'subs' => [
+                    $sub('net_worth', 'Patrimonio', '¿Mi patrimonio está creciendo lo suficiente?', $nwScore, 'Tendencia desde tu primer registro: ' . $pct($trend) . '%.'),
+                    $sub('debt', 'Deuda', '¿Tengo demasiada deuda?', $debt, 'Tu deuda equivale al ' . $pct($dr) . '% de tus activos (ideal: menos de 30%).')]],
+                ['key' => 'resilience', 'title' => 'Resiliencia', 'desc' => 'Qué tan preparado estás para un imprevisto.', 'score' => $res, 'subs' => [
+                    $sub('cushion', 'Colchón', '¿Tengo suficiente ahorrado para emergencias?', $cushion, 'Tu efectivo y ahorros cubren ' . round($months, 1) . ' meses de gastos (meta: 6).'),
+                    $sub('liquidity', 'Liquidez', '¿Tengo la cantidad adecuada de efectivo disponible?', $liquidity, 'Tu efectivo corriente cubre ' . round($cm, 1) . ' meses de gastos (ideal: 1 a 3).')]]],
+            'ways' => [
+                ['title' => 'Patrimonio', 'desc' => 'Revisa los cambios en tus activos y pasivos.', 'href' => '#/networth', 'icon' => 'trending-up'],
+                ['title' => 'Tasa de gasto', 'desc' => 'Revisa tus mayores gastos de los últimos seis meses.', 'href' => '#/spending', 'icon' => 'circle-dollar-sign'],
+                ['title' => 'Colchón', 'desc' => 'Revisa cuánto cubren tus ahorros de tus gastos esenciales.', 'href' => '#/goals', 'icon' => 'piggy-bank'],
+                ['title' => 'Deuda', 'desc' => 'Simula cómo pagar tus deudas más rápido.', 'href' => '#/planning', 'icon' => 'calculator'],
+                ['title' => 'Plan de gastos', 'desc' => 'Ajusta tu plan para las categorías excedidas.', 'href' => '#/budget', 'icon' => 'piggy-bank']]];
+    }
+    /** Spending Plan: income, bills, planned spend, other spend and goals for a month. */
+    public static function plan(int $uid, string $month): array {
+        [$from, $to] = self::monthRange($month); $today = date('Y-m-d'); $cats = self::categoryTree($uid); $b = self::budgetFor($uid, $month);
+        $prevDate = function (string $d, string $f) { $x = new DateTime($d); $map = ['weekly' => 'P7D', 'biweekly' => 'P14D', 'monthly' => 'P1M', 'quarterly' => 'P3M', 'yearly' => 'P1Y', 'semimonthly' => 'P15D']; return $x->sub(new DateInterval($map[$f] ?? 'P1M'))->format('Y-m-d'); };
+        $tx = all('SELECT t.id, t.date, t.payee, t.amount, t.category_id, t.account_id, t.excluded, t.transfer_id, a.name account_name FROM transactions t JOIN accounts a ON a.id=t.account_id WHERE t.user_id=? AND t.date>=? AND t.date<=? ORDER BY t.date DESC, t.id DESC', [$uid, date('Y-m-d', strtotime($from . ' -7 days')), date('Y-m-d', strtotime($to . ' +7 days'))]);
+        $used = []; $items = ['income' => [], 'bill' => []]; $billRoots = [];
+        foreach (all('SELECT * FROM recurring WHERE user_id=? AND active=1', [$uid]) as $r) {
+            $d = $r['next_date']; $n = 0; while ($d >= $from && $n++ < 400) $d = $prevDate($d, $r['frequency']); $n = 0;
+            while ($d <= $to && $n++ < 400) { if ($d >= $from) {
+                $want = $r['kind'] === 'income' ? (int)$r['amount'] : -(int)$r['amount']; $hit = null;
+                foreach ($tx as $t) if (!isset($used[$t['id']]) && (int)$t['amount'] === $want && abs(strtotime($t['date']) - strtotime($d)) <= 7 * 86400) { $hit = $t; break; }
+                if ($hit) $used[$hit['id']] = 1;
+                $status = $hit ? ($r['kind'] === 'income' ? 'received' : 'paid') : ($d < $today ? ($r['kind'] === 'income' ? 'late' : 'past') : 'upcoming');
+                $cid = $r['category_id'] ? (int)$r['category_id'] : null; if ($r['kind'] === 'bill' && $cid) $billRoots[self::rootOf($cats, $cid)] = 1;
+                $cn = $cid ? ($cats[$cid]['name'] ?? '') : ''; $sub = (bool)preg_match('/suscrip|stream|subscr/i', $cn . ' ' . ($cats[self::rootOf($cats, $cid)]['name'] ?? ''));
+                $items[$r['kind']][] = ['id' => (int)$r['id'], 'name' => $r['name'], 'date' => $d, 'amount' => (int)$r['amount'], 'status' => $status, 'category' => $cn, 'subscription' => $sub, 'recurring' => true];
+            } $d = Finance::nextDate($d, $r['frequency']); }
+        }
+        foreach ($tx as $t) { if ($t['date'] < $from || $t['date'] > $to || isset($used[$t['id']]) || $t['transfer_id'] || $t['excluded'] || (int)$t['amount'] <= 0) continue; $items['income'][] = ['id' => (int)$t['id'], 'name' => $t['payee'], 'date' => $t['date'], 'amount' => (int)$t['amount'], 'status' => 'received', 'category' => $cats[(int)$t['category_id']]['name'] ?? '', 'recurring' => false]; }
+        foreach (['income', 'bill'] as $k) usort($items[$k], fn($a, $c) => strcmp($a['date'], $c['date']));
+        $planned = []; $other = [];
+        foreach ($b['categories'] as $c) { if (isset($billRoots[$c['category_id']])) continue; if ($c['budget'] > 0) $planned[] = $c; elseif ($c['spent'] > 0) $other[] = $c; }
+        $spent = self::spendByRoot($uid, $from, $to); if (!empty($spent[0]) && empty($billRoots[0])) $other[] = ['category_id' => 0, 'name' => 'Sin categoría', 'color' => '#94a3b8', 'budget' => 0, 'spent' => $spent[0]];
+        $otherIds = array_column($other, 'category_id'); $otherTx = [];
+        foreach (all('SELECT * FROM (' . self::flatSql() . ') f WHERE date>=? AND date<=? AND amount<0 ORDER BY date DESC, tid DESC', [$uid, $from, $to]) as $r) { $root = self::rootOf($cats, $r['cat'] ? (int)$r['cat'] : null) ?? 0; if (in_array($root, $otherIds, true)) { $otherTx[] = ['id' => (int)$r['tid'], 'date' => $r['date'], 'payee' => $r['payee'], 'amount' => (int)$r['amount'], 'category' => $cats[$root]['name'] ?? 'Sin categoría', 'account' => (string)val('SELECT name FROM accounts WHERE id=?', [$r['account_id']])]; if (count($otherTx) >= 80) break; } }
+        $goals = array_map(fn($g) => ['id' => (int)$g['id'], 'name' => $g['name'], 'target' => (int)$g['target'], 'current' => (int)$g['current'], 'monthly' => (int)$g['monthly'], 'color' => $g['color']], all('SELECT * FROM goals WHERE user_id=?', [$uid]));
+        $excluded = (int)val('SELECT COUNT(*) FROM transactions WHERE user_id=? AND excluded=1 AND date>=? AND date<=?', [$uid, $from, $to]);
+        $sum = fn($l, $k) => array_sum(array_column($l, $k)); $incT = $sum($items['income'], 'amount'); $billT = $sum($items['bill'], 'amount'); $plT = $sum($planned, 'budget'); $otT = $sum($other, 'spent'); $goT = $sum($goals, 'monthly');
+        $over = 0; foreach ($planned as $c) $over += max(0, $c['spent'] - $c['budget']);
+        return ['month' => $month, 'income' => ['total' => $incT, 'items' => $items['income']], 'bills' => ['total' => $billT, 'items' => $items['bill']], 'planned' => ['total' => $plT, 'spent' => $sum($planned, 'spent'), 'overspent' => $over, 'items' => $planned],
+            'other' => ['total' => $otT, 'items' => $other, 'tx' => $otherTx], 'goals' => ['total' => $goT, 'items' => $goals], 'excluded' => $excluded, 'left' => $incT - $billT - $plT - $otT - $goT];
     }
     /** Spending analysis by period with optional comparison to the prior period. */
     public static function spending(int $uid, string $period, int $offset, ?int $account, string $group): array {

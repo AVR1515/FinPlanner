@@ -212,8 +212,11 @@ $r->get('/dashboard', function () {
         'alerts' => Reports::alerts($u), 'insights' => Reports::insights($u), 'accounts' => $bal, 'health' => Reports::health($u), 'review' => Reports::review($u), 'budget_cats' => $bud['categories'], 'positions' => Finance::positions($u), 'spent_week' => Reports::spentSince($u, date('Y-m-d', strtotime('last sunday', strtotime('tomorrow')))), 'week_start' => date('Y-m-d', strtotime('last sunday', strtotime('tomorrow')))];
 });
 $r->get('/upcoming', fn() => Reports::upcoming(uid(), (int)($_GET['days'] ?? 60)));
+$r->get('/plan', fn() => Reports::plan(uid(), preg_match('/^\d{4}-\d{2}$/', $_GET['month'] ?? '') ? $_GET['month'] : date('Y-m')));
 $r->get('/networth', function () {
     $u = uid(); $bal = array_values(array_filter(Finance::balances($u), fn($a) => !$a['closed']));
+    $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['from'] ?? '') ? $_GET['from'] : date('Y-01-01'); $ch = array_column(all('SELECT account_id, SUM(amount) s FROM transactions WHERE user_id=? AND date>=? GROUP BY account_id', [$u, $from]), 's', 'account_id');
+    foreach ($bal as &$a) $a['change'] = (int)($ch[$a['id']] ?? 0); unset($a);
     return ['current' => Finance::networth($u), 'history' => all('SELECT date, assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$u]), 'accounts' => $bal];
 });
 $r->get('/reports/{kind}', function ($p) {

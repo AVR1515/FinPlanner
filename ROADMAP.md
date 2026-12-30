@@ -149,3 +149,8 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - Asistente de chat con el contexto financiero, resumen del mes, recomendaciones, proyección, detección de suscripciones, categorización con IA (con vista previa) y análisis de conciliación.
 - Privacidad: por defecto solo se envían cifras agregadas; los nombres de comercios solo si el usuario lo permite.
 - Nueva página Salud financiera en el sidebar.
+
+## Hito 7 — Vistas de Simplifi: Salud, Patrimonio y Plan de gastos (completado)
+- **Salud financiera:** puntaje con 6 sub-métricas (Tasa de gasto, Flujo de efectivo, Patrimonio, Deuda, Colchón, Liquidez), etapa de vida y formas de mejorar.
+- **Patrimonio:** rangos 1M–Todo, cambio por cuenta/grupo, relación deuda/activos, desglose $/%, preguntas rápidas a la IA.
+- **Plan de gastos:** panel Ingresos / Facturas / Gasto planificado / Otros gastos / Metas con 'Disponible este mes'; estados Pagada/Vencida/Recibido; burbujas de otros gastos; plantillas de metas.

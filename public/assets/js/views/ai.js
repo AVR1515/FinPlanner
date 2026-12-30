@@ -7,7 +7,7 @@ export function md(t) {
     if (m) { if (!ul) { h += '<ul>'; ul = true; } h += `<li>${m[1]}</li>`; } else { if (ul) { h += '</ul>'; ul = false; } h += /^#{1,4}\s/.test(b) ? `<h3>${b.replace(/^#+\s/, '')}</h3>` : b.trim() ? `<p>${b}</p>` : ''; } }
   return h + (ul ? '</ul>' : '');
 }
-export async function render(el) {
+export async function render(el, { query } = {}) {
   const a = await get('/ai/settings');
   if (!a.enabled) { el.innerHTML = `<div class="page-head"><div><h1>Asistente IA</h1><p>Un analista financiero que conoce tus números.</p></div></div><div class="card pad" style="max-width:680px"><div class="ico-badge">${icon('sparkles')}</div><h2 style="margin:12px 0 4px">La IA está desactivada</h2><p class="sub">Para usarla, agrega tu propia clave API de Claude, ChatGPT, Google Gemini u otro proveedor compatible. Podrás hacer preguntas sobre tus finanzas, obtener resúmenes y recomendaciones, categorizar transacciones automáticamente y recibir ayuda en la conciliación.</p><a class="btn primary" style="margin-top:14px" href="#/settings/ai">Configurar IA</a></div>`; return; }
   const hist = []; 
@@ -30,5 +30,6 @@ export async function render(el) {
         box.querySelector('#apply').onclick = async () => { const items = [...box.querySelectorAll('input:checked')].map((x) => ({ id: +x.dataset.id, category_id: +x.dataset.c })); const r2 = await post('/ai/categorize/apply', { items }); toast(`${r2.applied} transacciones categorizadas`); box.innerHTML = ''; }; } }
     catch (err) { box.innerHTML = `<span class="neg">${esc(err.message)}</span>`; } e.target.disabled = false;
   };
+  if (query?.q) { el.querySelector('#ci').value = query.q; el.querySelector('#cf').requestSubmit(); history.replaceState(null, '', '#/ai'); }
   if (innerWidth < 900) el.querySelector('#aig').style.gridTemplateColumns = '1fr';
 }
