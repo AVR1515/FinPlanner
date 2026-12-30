@@ -263,3 +263,4 @@ a.tile:hover { border-color: var(--accent); }
 .hm0 { fill: var(--surface-3); background: var(--surface-3); } .hm1 { fill: #c7d2fe; background: #c7d2fe; } .hm2 { fill: #a5b4fc; background: #a5b4fc; } .hm3 { fill: #818cf8; background: #818cf8; } .hm4 { fill: #6366f1; background: #6366f1; } .hm5 { fill: #4338ca; background: #4338ca; }
 .hm-leg { display: flex; align-items: center; gap: 4px; justify-content: flex-end; font-size: 11px; color: var(--text-3); margin-top: 8px; } .hm-leg i { width: 13px; height: 13px; border-radius: 3px; display: inline-block; }
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-2); } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.ap-acct { gap: 8px; } .ap-acct > span:last-child, .ap-acct .num { white-space: nowrap; flex: none; } .ap-acct > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

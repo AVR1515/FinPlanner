@@ -116,7 +116,7 @@ class Reports {
         $positive = count(array_filter($m, fn($x) => $x['income'] >= $x['expense'])) / $nm;
         $cashFlow = $to100(0.5 * $positive + 0.5 * $clamp($rate / 0.2));
         // Growth
-        $h = all('SELECT assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$uid]); $trend = 0; $n = Finance::networth($uid);
+        $h = Finance::networthSeries($uid); $trend = 0; $n = Finance::networth($uid);
         if (count($h) > 1) { $a0 = $h[0]['assets'] - $h[0]['liabilities']; $trend = $a0 != 0 ? ($n['net'] - $a0) / abs($a0) : ($n['net'] > 0 ? 0.1 : 0); }
         $nwScore = $to100(($n['net'] > 0 ? 0.3 : 0) + 0.7 * $clamp(($trend + 0.05) / 0.15));
         $dr = $n['assets'] > 0 ? $n['liabilities'] / $n['assets'] : ($n['liabilities'] > 0 ? 1 : 0);

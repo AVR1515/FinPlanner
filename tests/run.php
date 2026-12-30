@@ -69,6 +69,7 @@ for ($i = 0; $i < 200; $i++) { $d = date('Y-m-d', $dt + $i * 86400); if ($i % 30
 [, $tr] = call('POST', '/migration/transfers'); [, $sm2] = call('GET', '/migration/summary'); t('enlazar transferencias deja 0 pendientes', $tr['linked'] >= 6 && $sm2['transfer_pairs'] === 0);
 $ids = array_column($sm2['accounts'], 'id', 'name'); [, $bl] = call('POST', '/migration/balances', ['balances' => [$ids['Checking'] => 123456]]); [, $sm3] = call('GET', '/migration/summary');
 t('ajustar saldo deja el saldo exacto', $bl['adjusted'] === 1 && array_column($sm3['accounts'], 'balance', 'name')['Checking'] === 123456);
+[, $nh] = call('GET', '/networth'); $h = $nh['history']; $last = end($h); t('historial de patrimonio reconstruido desde las transacciones', count($h) > 20 && $last['assets'] - $last['liabilities'] === $nh['current']['net'], count($h) . ' pts');
 [, $ru] = call('POST', '/migration/rules', ['apply' => 1]); [, $ru2] = call('POST', '/migration/rules', ['apply' => 1]); t('aprender reglas es idempotente', $ru['created'] >= 1 && $ru2['created'] === 0);
 [, $bu] = call('POST', '/migration/budget', ['months' => 6]); [, $bu2] = call('POST', '/migration/budget', ['months' => 6]); t('generar plan es idempotente', $bu['created'] >= 1 && $bu2['created'] === 0);
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];

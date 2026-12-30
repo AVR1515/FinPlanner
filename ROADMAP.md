@@ -203,3 +203,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 ## Hito 18 — Importación real de Simplifi y sesiones
 - Importador probado con un CSV real de Simplifi (4.586 filas): fechas «Mon d, yyyy», columnas Exclusion/Reviewed/Split, transferencias por nombre de cuenta, tipo de cuenta deducido, sin pérdida de filas idénticas.
 - Historial de inicios de sesión, aviso de dispositivo nuevo y «Cerrar sesión en todos los dispositivos».
+
+## Hito 19 — Patrimonio histórico reconstruido
+- `Finance::networthHistory`: patrimonio semana a semana desde las transacciones (saldo inicial + movimientos + valor de inversiones), usado por Patrimonio, Dashboard y Salud financiera. Las capturas guardadas solo complementan.
+- Los pasivos restan el saldo real (una tarjeta a favor ya no cuenta como deuda). Panel de cuentas: nombres largos con elipsis.

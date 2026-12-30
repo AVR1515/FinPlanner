@@ -152,8 +152,33 @@ class Finance {
     }
     public static function networth(int $uid): array {
         $a = 0; $l = 0;
-        foreach (self::balances($uid) as $x) { if ($x['closed']) continue; if ($x['is_asset']) $a += $x['balance']; else $l += abs($x['balance']); }
+        foreach (self::balances($uid) as $x) { if ($x['closed']) continue; if ($x['is_asset']) $a += $x['balance']; else $l += -$x['balance']; }
         return ['assets' => $a, 'liabilities' => $l, 'net' => $a - $l];
+    }
+    /** Patrimonio reconstruido semana a semana a partir de las transacciones (saldo inicial + movimientos), sin depender de capturas guardadas. */
+    public static function networthHistory(int $uid): array {
+        $accts = array_values(array_filter(self::balances($uid), fn($a) => !$a['closed'])); if (!$accts) return [];
+        $rows = all('SELECT date, account_id, SUM(amount) s FROM transactions WHERE user_id=? GROUP BY date, account_id ORDER BY date', [$uid]); if (!$rows) return [];
+        $run = []; foreach ($accts as $a) $run[$a['id']] = (int)$a['opening_balance'];
+        $inv = []; foreach (self::portfolioHistory($uid) as $p) $inv[$p['date']] = $p['value']; ksort($inv); $invDates = array_keys($inv);
+        $holdNow = self::holdingsValueByAccount($uid); $out = []; $i = 0; $n = count($rows);
+        $d = strtotime($rows[0]['date']); $end = strtotime(date('Y-m-d')); $step = 7 * 86400; $pts = [];
+        for ($t = $d; $t < $end; $t += $step) $pts[] = $t; $pts[] = $end;
+        if (count($pts) > 400) { $k = (int)ceil(count($pts) / 400); $pts = array_values(array_filter($pts, fn($x, $j) => $j % $k === 0 || $x === $end, ARRAY_FILTER_USE_BOTH)); }
+        foreach ($pts as $t) {
+            $ds = date('Y-m-d', $t); while ($i < $n && $rows[$i]['date'] <= $ds) { if (isset($run[$rows[$i]['account_id']])) $run[$rows[$i]['account_id']] += (int)$rows[$i]['s']; $i++; }
+            $invV = 0; foreach ($invDates as $idt) { if ($idt > $ds) break; $invV = $inv[$idt]; }
+            $a = 0; $l = 0; foreach ($accts as $x) { $b = $run[$x['id']]; if ($x['is_asset']) $a += $b; else $l += -$b; }
+            if ($holdNow) { $a += $invV; }
+            $out[] = ['date' => $ds, 'assets' => $a, 'liabilities' => $l];
+        }
+        return $out;
+    }
+    /** Serie para gráficas: lo reconstruido hasta la primera captura guardada, y las capturas después. */
+    public static function networthSeries(int $uid): array {
+        $snaps = all('SELECT date, assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$uid]); $built = self::networthHistory($uid);
+        if (!$snaps) return $built; $first = $snaps[0]['date'];
+        return array_merge(array_values(array_filter($built, fn($b) => $b['date'] < $first)), $snaps);
     }
     public static function snapshot(int $uid): void {
         $n = self::networth($uid); $d = gmdate('Y-m-d');

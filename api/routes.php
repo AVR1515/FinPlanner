@@ -250,7 +250,7 @@ $r->get('/dashboard', function () {
     $goals = all('SELECT g.*, a.name account_name FROM goals g LEFT JOIN accounts a ON a.id=g.account_id WHERE g.user_id=? ORDER BY g.id LIMIT 6', [$u]);
     $bal = Finance::balances($u);
     foreach ($goals as &$g) { if ($g['account_id']) { foreach ($bal as $a) if ($a['id'] == $g['account_id']) $g['current'] = $g['kind'] === 'debt' ? $g['target'] - abs($a['balance']) : $a['balance']; } }
-    $hist = all('SELECT date, assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$u]);
+    $hist = Finance::networthSeries($u);
     return ['month' => $m, 'income' => $cur['income'], 'expense' => $cur['expense'], 'monthly' => $monthly, 'top_categories' => $top, 'budget_total' => $bt, 'budget_spent' => $bs,
         'upcoming' => array_slice(Reports::upcoming($u, 30), 0, 12), 'overdue' => all('SELECT id, kind, name, amount, next_date AS date FROM recurring WHERE user_id=? AND active=1 AND next_date<? ORDER BY next_date LIMIT 6', [$u, date('Y-m-d')]), 'goals' => $goals, 'recent' => txRows($u, ['limit' => 8], false)['rows'], 'networth' => Finance::networth($u), 'networth_history' => $hist,
         'alerts' => Reports::alerts($u), 'insights' => Reports::insights($u), 'accounts' => $bal, 'inv_history' => Finance::portfolioHistory($u, date('Y-m-d', strtotime('-35 days'))), 'health' => Reports::health($u), 'review' => Reports::review($u), 'budget_cats' => $bud['categories'], 'positions' => Finance::positions($u), 'spent_week' => Reports::spentSince($u, date('Y-m-d', strtotime('last sunday', strtotime('tomorrow')))), 'week_start' => date('Y-m-d', strtotime('last sunday', strtotime('tomorrow')))];
@@ -261,7 +261,7 @@ $r->get('/networth', function () {
     $u = uid(); $bal = array_values(array_filter(Finance::balances($u), fn($a) => !$a['closed']));
     $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['from'] ?? '') ? $_GET['from'] : date('Y-01-01'); $ch = array_column(all('SELECT account_id, SUM(amount) s FROM transactions WHERE user_id=? AND date>=? GROUP BY account_id', [$u, $from]), 's', 'account_id');
     foreach ($bal as &$a) $a['change'] = (int)($ch[$a['id']] ?? 0); unset($a);
-    return ['current' => Finance::networth($u), 'history' => all('SELECT date, assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$u]), 'accounts' => $bal];
+    return ['current' => Finance::networth($u), 'history' => Finance::networthSeries($u), 'accounts' => $bal];
 });
 $r->get('/analysis', fn() => Analysis::run(uid(), (int)($_GET['months'] ?? 6)));
 $r->post('/reports/run', fn() => Reports::run(uid(), body()));
