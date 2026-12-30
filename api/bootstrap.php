@@ -36,6 +36,7 @@ function migrate(PDO $pdo): void {
         $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
         $pdo->exec("CREATE TABLE security_prices (id $pk, security_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, price BIGINT NOT NULL)"); $pdo->exec('CREATE UNIQUE INDEX idx_secprice ON security_prices(security_id, date)');
     }
+    try { $pdo->query('SELECT rollover FROM categories LIMIT 1'); } catch (Throwable $e) { $pdo->exec('ALTER TABLE categories ADD COLUMN rollover INTEGER NOT NULL DEFAULT 0'); }
     try { $pdo->query('SELECT totp_enabled FROM users LIMIT 1'); } catch (Throwable $e) {
         $t = $mysql ? 'TEXT' : 'TEXT';
         $pdo->exec("ALTER TABLE users ADD COLUMN totp_secret $t"); $pdo->exec('ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0');

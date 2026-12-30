@@ -71,6 +71,10 @@ $ids = array_column($sm2['accounts'], 'id', 'name'); [, $bl] = call('POST', '/mi
 t('ajustar saldo deja el saldo exacto', $bl['adjusted'] === 1 && array_column($sm3['accounts'], 'balance', 'name')['Checking'] === 123456);
 [, $ru] = call('POST', '/migration/rules', ['apply' => 1]); [, $ru2] = call('POST', '/migration/rules', ['apply' => 1]); t('aprender reglas es idempotente', $ru['created'] >= 1 && $ru2['created'] === 0);
 [, $bu] = call('POST', '/migration/budget', ['months' => 6]); [, $bu2] = call('POST', '/migration/budget', ['months' => 6]); t('generar plan es idempotente', $bu['created'] >= 1 && $bu2['created'] === 0);
+[, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
+call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);
+[, $bd] = call('GET', '/budget?month=' . date('Y-m')); $row = null; foreach ($bd['categories'] as $c) if ($c['category_id'] == $food['id']) $row = $c;
+t('rollover: la categoría arrastra saldo de meses previos', $row && $row['rollover'] === 1 && $row['carry'] !== 0, json_encode($row));
 [$code, $an] = call('GET', '/analysis'); t('análisis responde con estructura completa', $code === 200 && isset($an['flow'], $an['heat'], $an['subs'], $an['insights']));
 
 echo "Seguridad\n";

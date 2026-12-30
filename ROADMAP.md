@@ -195,3 +195,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - Diseño: Ajustes y Asistente IA usan todo el ancho; pestañas de Lista de seguimiento unificadas; columnas de Facturas alineadas; gráficos de patrimonio con eje ajustado; restaurada la tabla de posiciones de Inversiones (columnas numéricas perdidas en una reescritura anterior) y nueva tarjeta de concentración y dividendos.
 - Nueva vista **Análisis**: flujo de dinero (Sankey), ritmo del mes, tasa de ahorro, calendario de calor, gasto por día de semana, año contra año, gastos inusuales, tendencias por categoría, pagos recurrentes con alza de precio y comercios principales.
 - **Centro de migración** (Ajustes): guía de exportación desde Simplifi/Quicken, ajuste de saldos reales, enlace de transferencias, reglas aprendidas, plan de gastos generado del historial.
+
+## Hito 17 — Presupuesto con acumulación (rollover)
+- Cada categoría del Plan de gastos puede acumular su sobrante (o déficit) de los 12 meses previos; el disponible suma lo arrastrado.
+- El gráfico «Ritmo del mes» del Análisis ya no extiende la línea más allá de hoy.

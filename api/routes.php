@@ -108,7 +108,7 @@ crud($r, '/refunds', 'refunds', ['name' => 's', 'amount' => 'm', 'expected_date'
 crud($r, '/credit-scores', 'credit_scores', ['date' => 's', 'score' => 'i', 'source' => 's'], 'date');
 crud($r, '/watchlist', 'watchlist', ['symbol' => 's', 'name' => 's', 'price' => 'm', 'prev_close' => 'm', 'target_price' => 'm', 'note' => 's'], 'symbol');
 crud($r, '/securities', 'securities', ['symbol' => 's', 'name' => 's', 'type' => 's', 'price' => 'm', 'price_date' => 's'], 'symbol');
-crud($r, '/categories', 'categories', ['name' => 's', 'parent_id' => 'i', 'kind' => 's', 'color' => 's', 'budget_type' => 's'], 'name');
+crud($r, '/categories', 'categories', ['name' => 's', 'parent_id' => 'i', 'kind' => 's', 'color' => 's', 'budget_type' => 's', 'rollover' => 'i'], 'name');
 $r->delete('/categories/{id}', function ($p) { $u = uid(); q('UPDATE transactions SET category_id=NULL WHERE user_id=? AND category_id=?', [$u, $p['id']]); q('UPDATE categories SET parent_id=NULL WHERE user_id=? AND parent_id=?', [$u, $p['id']]); q('DELETE FROM budgets WHERE user_id=? AND category_id=?', [$u, $p['id']]); q('DELETE FROM categories WHERE id=? AND user_id=?', [$p['id'], $u]); return ['ok' => true]; });
 
 // ---------- Bootstrap ----------

@@ -36,16 +36,27 @@ class Reports {
         foreach ($rows as $r) { if ($r['month'] === 'default') $def[(int)$r['category_id']] = (int)$r['amount']; else $ovr[(int)$r['category_id']] = (int)$r['amount']; }
         [$from, $to] = self::monthRange($month); $spent = self::spendByRoot($uid, $from, $to);
         $prev = date('Y-m', strtotime($from . ' -1 month')); [$pf, $pt] = self::monthRange($prev); $pspent = self::spendByRoot($uid, $pf, $pt);
+        $carry = self::rolloverCarry($uid, $month, $cats);
         $list = [];
         foreach ($cats as $c) {
             if ($c['parent_id'] || $c['kind'] !== 'expense') continue; $id = (int)$c['id'];
             $b = $ovr[$id] ?? $def[$id] ?? 0;
-            $list[] = ['category_id' => $id, 'name' => $c['name'], 'color' => $c['color'], 'budget_type' => $c['budget_type'], 'budget' => $b, 'spent' => $spent[$id] ?? 0, 'prev_spent' => $pspent[$id] ?? 0, 'is_override' => isset($ovr[$id])];
+            $list[] = ['rollover' => (int)($c['rollover'] ?? 0), 'carry' => $carry[$id] ?? 0, 'category_id' => $id, 'name' => $c['name'], 'color' => $c['color'], 'budget_type' => $c['budget_type'], 'budget' => $b, 'spent' => $spent[$id] ?? 0, 'prev_spent' => $pspent[$id] ?? 0, 'is_override' => isset($ovr[$id])];
         }
         usort($list, fn($a, $b) => [$b['budget'] > 0, $b['spent']] <=> [$a['budget'] > 0, $a['spent']]);
         $income = (int)val('SELECT COALESCE(SUM(amount),0) FROM (' . self::flatSql() . ') f WHERE date>=? AND date<=? AND amount>0', [$uid, $from, $to]);
         $expIncome = 0; foreach (all('SELECT amount, frequency FROM recurring WHERE user_id=? AND kind=? AND active=1', [$uid, 'income']) as $r) $expIncome += (int)($r['amount'] * ['weekly' => 4.33, 'biweekly' => 2.17, 'semimonthly' => 2, 'monthly' => 1, 'quarterly' => 1 / 3, 'yearly' => 1 / 12][$r['frequency']] ?? 1);
         return ['month' => $month, 'categories' => $list, 'income_actual' => $income, 'income_expected' => $expIncome];
+    }
+    /** Saldo arrastrado al inicio de $month por categoría con rollover: suma acumulada de (presupuesto − gasto) de los 12 meses previos. */
+    public static function rolloverCarry(int $uid, string $month, array $cats): array {
+        $ids = []; foreach ($cats as $c) if (!empty($c['rollover']) && !$c['parent_id']) $ids[] = (int)$c['id']; if (!$ids) return [];
+        $rows = all('SELECT category_id, month, amount FROM budgets WHERE user_id=?', [$uid]); $def = []; $ovr = [];
+        foreach ($rows as $r) { if ($r['month'] === 'default') $def[(int)$r['category_id']] = (int)$r['amount']; else $ovr[$r['month']][(int)$r['category_id']] = (int)$r['amount']; }
+        $carry = array_fill_keys($ids, 0);
+        for ($i = 12; $i >= 1; $i--) { $m = date('Y-m', strtotime(substr($month, 0, 7) . "-01 -$i months")); [$f, $t] = self::monthRange($m); $sp = self::spendByRoot($uid, $f, $t);
+            foreach ($ids as $id) { $b = $ovr[$m][$id] ?? $def[$id] ?? 0; $carry[$id] = $b > 0 || $carry[$id] != 0 ? $carry[$id] + $b - ($sp[$id] ?? 0) : 0; } }
+        return $carry;
     }
     public static function upcoming(int $uid, int $days = 30): array {
         $end = date('Y-m-d', strtotime("+$days days")); $out = [];

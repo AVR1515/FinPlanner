@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS categories (
   parent_id INTEGER,
   kind VARCHAR(10) NOT NULL DEFAULT 'expense',
   color VARCHAR(9),
-  budget_type VARCHAR(10) NOT NULL DEFAULT 'flex'
+  budget_type VARCHAR(10) NOT NULL DEFAULT 'flex',
+  rollover INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX idx_categories_user ON categories(user_id);
 CREATE TABLE IF NOT EXISTS transactions (
