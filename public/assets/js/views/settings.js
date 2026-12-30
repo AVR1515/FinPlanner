@@ -1,13 +1,13 @@
 import { state, get, post, put, del, api, esc, icon, money, fmtDate, modal, toast, confirmBox, formData, empty, catOptions, catById, accountOptions, download, applyTheme, refreshState, loading } from '../core.js';
 
-const TABS = [['general', 'General', 'settings'], ['categories', 'Categorías', 'tag'], ['rules', 'Reglas', 'filter'], ['import', 'Importar', 'upload'], ['connections', 'Conexiones bancarias', 'link'], ['data', 'Datos y respaldo', 'shield-check']];
+const TABS = [['general', 'General', 'settings'], ['categories', 'Categorías', 'tag'], ['rules', 'Reglas', 'filter'], ['import', 'Importar', 'upload'], ['connections', 'Conexiones bancarias', 'link'], ['quotes', 'Cotizaciones', 'candlestick-chart'], ['data', 'Datos y respaldo', 'shield-check']];
 export async function render(el, { sub }) {
   let tab = sub[0] || 'general';
   const draw = () => {
     el.innerHTML = `<div class="page-head"><div><h1>Ajustes</h1><p>Configura tu cuenta, tus datos y tus conexiones.</p></div></div><div class="grid" style="grid-template-columns:220px 1fr;align-items:start" id="sg"><div class="card pad nav" style="padding:8px">${TABS.map(([k, l, ic]) => `<a href="#/settings/${k}" class="${tab === k ? 'active' : ''}">${icon(ic)}<span>${l}</span></a>`).join('')}</div><div id="pane"></div></div>`;
     if (innerWidth < 900) el.querySelector('#sg').style.gridTemplateColumns = '1fr';
     el.querySelectorAll('#sg .nav a').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); tab = a.getAttribute('href').split('/')[2]; history.replaceState(null, '', '#/settings/' + tab); draw(); }));
-    ({ general, categories, rules, import: importer, connections, data })[tab](el.querySelector('#pane'));
+    ({ general, categories, rules, import: importer, connections, quotes, data })[tab](el.querySelector('#pane'));
   };
 
   function general(p) {
@@ -86,6 +86,16 @@ export async function render(el, { sub }) {
     p.querySelector('#sf').onsubmit = async (e) => { e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; try { const r = await post('/connections/simplefin', formData(e.target)); await refreshState(); toast(`Conectado: ${r.accounts_new} cuentas, ${r.transactions_new} transacciones`); connections(p); } catch (err) { toast(err.message, 'error'); b.disabled = false; } };
     p.querySelectorAll('[data-sync]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { const r = await post(`/connections/${b.dataset.sync}/sync`); await refreshState(); toast(`+${r.transactions_new} transacciones`); connections(p); } catch (e) { toast(e.message, 'error'); b.disabled = false; } }));
     p.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = async () => { if (await confirmBox('Las cuentas y transacciones se conservan.', 'Desconectar')) { await del('/connections/' + b.dataset.rm); connections(p); } }));
+  }
+
+  async function quotes(p) {
+    const q = await get('/quotes/settings');
+    p.innerHTML = `<div class="card pad" style="max-width:600px"><h2>Cotizaciones automáticas</h2><p class="sub" style="margin:4px 0 14px">Actualiza los precios de tus inversiones y de la lista de seguimiento. Se ejecuta al pulsar "Cotizaciones en vivo" o con el cron diario.</p><form id="qf"><label class="field"><span>Proveedor</span><select class="input" name="provider">${Object.entries(q.providers).map(([k, v]) => `<option value="${k}" ${q.provider === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      <label class="field" id="kf"><span>Clave API (Finnhub)</span><input class="input" name="key" type="password" placeholder="${q.has_key ? '•••••••• (guardada; escribe para reemplazar)' : 'Pega tu clave'}" autocomplete="off"><div class="hint">Se guarda cifrada. Obtén una gratis en finnhub.io.</div></label>
+      <div class="actions"><button class="btn primary" type="submit">Guardar</button><button class="btn" type="button" id="test">Probar ahora</button></div></form><p class="hint" style="margin-top:12px">Stooq cubre acciones y ETF de EE. UU. Los fondos mutuos (p. ej. FXAIX) pueden no estar disponibles: actualízalos manualmente.</p></div>`;
+    const kf = p.querySelector('#kf'), sel = p.querySelector('[name=provider]'); const tog = () => (kf.style.display = sel.value === 'finnhub' ? '' : 'none'); sel.onchange = tog; tog();
+    p.querySelector('#qf').onsubmit = async (e) => { e.preventDefault(); await put('/quotes/settings', formData(e.target)); toast('Guardado'); quotes(p); };
+    p.querySelector('#test').onclick = async (e) => { e.target.disabled = true; try { const r = await post('/quotes/refresh'); toast(`${r.updated} actualizados` + (Object.keys(r.errors).length ? ` · ${Object.keys(r.errors).length} sin datos` : ''), r.updated ? '' : 'error'); } catch (err) { toast(err.message, 'error'); } e.target.disabled = false; };
   }
 
   function data(p) {

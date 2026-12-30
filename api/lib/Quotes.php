@@ -1,0 +1,53 @@
+<?php
+/** Stock/fund quote providers. Returns [SYMBOL => ['price' => cents, 'prev' => cents|null, 'date' => Y-m-d]]. */
+class Quotes {
+    public const PROVIDERS = ['stooq' => 'Stooq (gratis, sin clave, acciones y ETF de EE. UU.)', 'finnhub' => 'Finnhub (clave gratuita, 60 req/min)'];
+
+    public static function fetch(string $provider, array $symbols, ?string $key = null): array {
+        $out = []; $errors = [];
+        foreach (array_unique(array_map('strtoupper', $symbols)) as $s) {
+            try {
+                $q = $provider === 'finnhub' ? self::finnhub($s, (string)$key) : self::stooq($s);
+                if ($q) $out[$s] = $q; else $errors[$s] = 'sin datos';
+            } catch (Throwable $e) { $errors[$s] = $e->getMessage(); }
+        }
+        return ['quotes' => $out, 'errors' => $errors];
+    }
+    public static function stooq(string $sym): ?array {
+        $body = self::http('https://stooq.com/q/l/?f=sd2t2ohlcv&h&e=csv&s=' . urlencode(strtolower($sym) . (str_contains($sym, '.') ? '' : '.us')));
+        return self::parseStooq($body);
+    }
+    public static function parseStooq(string $csv): ?array {
+        $lines = array_values(array_filter(array_map('trim', explode("\n", $csv))));
+        if (count($lines) < 2) return null;
+        $h = array_map('strtolower', str_getcsv($lines[0], ',', '"', '')); $r = str_getcsv($lines[1], ',', '"', '');
+        $row = array_combine($h, array_pad($r, count($h), ''));
+        $close = $row['close'] ?? 'N/D'; if (!is_numeric($close)) return null;
+        return ['price' => (int)round((float)$close * 100), 'prev' => isset($row['open']) && is_numeric($row['open']) ? (int)round((float)$row['open'] * 100) : null, 'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $row['date'] ?? '') ? $row['date'] : gmdate('Y-m-d')];
+    }
+    public static function finnhub(string $sym, string $key): ?array {
+        if ($key === '') throw new ApiError('Falta la clave de Finnhub');
+        return self::parseFinnhub(self::http('https://finnhub.io/api/v1/quote?symbol=' . urlencode($sym) . '&token=' . urlencode($key)));
+    }
+    public static function parseFinnhub(string $json): ?array {
+        $j = json_decode($json, true); if (!is_array($j) || empty($j['c'])) return null;
+        return ['price' => (int)round($j['c'] * 100), 'prev' => !empty($j['pc']) ? (int)round($j['pc'] * 100) : null, 'date' => !empty($j['t']) ? gmdate('Y-m-d', (int)$j['t']) : gmdate('Y-m-d')];
+    }
+    private static function http(string $url): string {
+        $ch = curl_init($url); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_FOLLOWLOCATION => true, CURLOPT_USERAGENT => 'FinPlanner/1.0']);
+        $b = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+        if ($b === false) throw new ApiError('Red: ' . $err, 502); if ($code === 429) throw new ApiError('Límite de peticiones excedido', 429); if ($code >= 400) throw new ApiError("HTTP $code", 502);
+        return (string)$b;
+    }
+
+    /** Update securities + watchlist of a user. */
+    public static function refresh(int $uid): array {
+        $s = json_decode((string)val('SELECT settings FROM users WHERE id=?', [$uid]) ?: '{}', true) ?: [];
+        $provider = $s['quote_provider'] ?? 'stooq'; $key = !empty($s['quote_key']) ? decryptSecret($s['quote_key']) : null;
+        $secs = all('SELECT id, symbol, price, price_date FROM securities WHERE user_id=?', [$uid]); $wl = all('SELECT id, symbol, price FROM watchlist WHERE user_id=?', [$uid]);
+        $res = self::fetch($provider, array_merge(array_column($secs, 'symbol'), array_column($wl, 'symbol')), $key); $n = 0;
+        foreach ($secs as $x) if ($q = $res['quotes'][strtoupper($x['symbol'])] ?? null) { q('UPDATE securities SET price=?, price_date=? WHERE id=?', [$q['price'], $q['date'], $x['id']]); $n++; }
+        foreach ($wl as $x) if ($q = $res['quotes'][strtoupper($x['symbol'])] ?? null) { $prev = $q['prev'] ?? (int)$x['price']; q('UPDATE watchlist SET price=?, prev_close=? WHERE id=?', [$q['price'], $prev ?: $q['price'], $x['id']]); $n++; }
+        return ['updated' => $n, 'errors' => $res['errors'], 'provider' => $provider];
+    }
+}

@@ -311,11 +311,48 @@ $r->post('/connections/simplefin', function () {
 $r->post('/connections/{id}/sync', fn($p) => SimpleFin::sync(uid(), (int)$p['id']));
 $r->delete('/connections/{id}', function ($p) { $u = uid(); q('UPDATE accounts SET connection_id=NULL WHERE user_id=? AND connection_id=?', [$u, $p['id']]); q('DELETE FROM bank_connections WHERE id=? AND user_id=?', [$p['id'], $u]); return ['ok' => true]; });
 
+// ---------- Quotes ----------
+$r->get('/quotes/settings', function () { $s = json_decode((string)val('SELECT settings FROM users WHERE id=?', [uid()]) ?: '{}', true) ?: []; return ['provider' => $s['quote_provider'] ?? 'stooq', 'has_key' => !empty($s['quote_key']), 'providers' => Quotes::PROVIDERS]; });
+$r->put('/quotes/settings', function () {
+    $u = uid(); $s = json_decode((string)val('SELECT settings FROM users WHERE id=?', [$u]) ?: '{}', true) ?: []; $p = (string)inp('provider', 'stooq');
+    if (!isset(Quotes::PROVIDERS[$p])) throw new ApiError('Proveedor inválido');
+    $s['quote_provider'] = $p; if (inp('key')) $s['quote_key'] = encryptSecret(trim((string)inp('key'))); if (inp('clear_key')) unset($s['quote_key']);
+    q('UPDATE users SET settings=? WHERE id=?', [json_encode($s), $u]); return ['ok' => true];
+});
+$r->post('/quotes/refresh', fn() => Quotes::refresh(uid()));
+
+// ---------- Reconciliation ----------
+$r->get('/reconcile/{id}', function ($p) {
+    $u = uid(); $a = one('SELECT * FROM accounts WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$a) throw new ApiError('No encontrada', 404);
+    $rec = (int)$a['opening_balance'] + (int)val("SELECT COALESCE(SUM(amount),0) FROM transactions WHERE account_id=? AND status='reconciled'", [$a['id']]);
+    $rows = all("SELECT id, date, amount, payee, status, check_no FROM transactions WHERE account_id=? AND status<>'reconciled' ORDER BY date, id", [$a['id']]);
+    foreach ($rows as &$x) { $x['id'] = (int)$x['id']; $x['amount'] = (int)$x['amount']; }
+    return ['account' => ['id' => (int)$a['id'], 'name' => $a['name'], 'type' => $a['type']], 'reconciled_balance' => $rec, 'transactions' => $rows, 'history' => all('SELECT * FROM reconciliations WHERE account_id=? ORDER BY id DESC LIMIT 10', [$a['id']])];
+});
+$r->post('/reconcile/{id}', function ($p) {
+    $u = uid(); $a = one('SELECT * FROM accounts WHERE id=? AND user_id=?', [$p['id'], $u]); if (!$a) throw new ApiError('No encontrada', 404);
+    $ids = array_map('intval', inp('ids', [])); $end = (int)inp('ending_balance'); $date = (string)inp('statement_date');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) throw new ApiError('Fecha de estado de cuenta inválida');
+    $in = $ids ? implode(',', $ids) : '0';
+    $rec = (int)$a['opening_balance'] + (int)val("SELECT COALESCE(SUM(amount),0) FROM transactions WHERE account_id=? AND status='reconciled'", [$a['id']]);
+    $sel = (int)val("SELECT COALESCE(SUM(amount),0) FROM transactions WHERE account_id=? AND status<>'reconciled' AND id IN ($in)", [$a['id']]);
+    $diff = $end - ($rec + $sel); $adjust = !empty(inp('adjust'));
+    if ($diff !== 0 && !$adjust) throw new ApiError('La diferencia no es cero: ' . $diff, 422);
+    db()->beginTransaction();
+    try {
+        q("UPDATE transactions SET status='reconciled' WHERE account_id=? AND user_id=? AND status<>'reconciled' AND id IN ($in)", [$a['id'], $u]);
+        if ($diff !== 0) { $id = insert('transactions', ['user_id' => $u, 'account_id' => $a['id'], 'date' => $date, 'amount' => $diff, 'payee' => 'Ajuste de reconciliación', 'status' => 'reconciled', 'created_at' => now()]); }
+        insert('reconciliations', ['user_id' => $u, 'account_id' => $a['id'], 'statement_date' => $date, 'ending_balance' => $end, 'tx_count' => count($ids), 'adjustment' => $diff, 'created_at' => now()]);
+        db()->commit();
+    } catch (Throwable $e) { db()->rollBack(); throw $e; }
+    Finance::snapshot($u); return ['ok' => true, 'adjustment' => $diff];
+});
+
 // ---------- Data management ----------
 $r->post('/demo/load', function () { $u = uid(); if ((int)val('SELECT COUNT(*) FROM accounts WHERE user_id=?', [$u]) > 0) throw new ApiError('Ya tienes datos. Borra los datos antes de cargar el ejemplo.'); Seeder::run($u); return ['ok' => true]; });
 $r->post('/data/reset', function () {
     $u = uid(); foreach (['splits' => 'transaction_id IN (SELECT id FROM transactions WHERE user_id=' . $u . ')'] as $t => $w) q("DELETE FROM $t WHERE $w");
-    foreach (['transactions', 'accounts', 'rules', 'budgets', 'goals', 'recurring', 'securities', 'investment_tx', 'watchlist', 'networth_snapshots', 'bank_connections', 'import_batches'] as $t) q("DELETE FROM $t WHERE user_id=?", [$u]);
+    foreach (['transactions', 'accounts', 'rules', 'budgets', 'goals', 'recurring', 'securities', 'investment_tx', 'watchlist', 'networth_snapshots', 'bank_connections', 'import_batches', 'reconciliations'] as $t) q("DELETE FROM $t WHERE user_id=?", [$u]);
     if (!empty(body()['categories'])) { q('DELETE FROM categories WHERE user_id=?', [$u]); Finance::seedCategories($u); }
     return ['ok' => true];
 });

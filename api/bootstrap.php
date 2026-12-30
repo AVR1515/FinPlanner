@@ -26,7 +26,15 @@ function db(): PDO {
 
 function migrate(PDO $pdo): void {
     $mysql = cfg('db_driver') === 'mysql';
-    try { $pdo->query('SELECT 1 FROM users LIMIT 1'); return; } catch (Throwable $e) {}
+    try { $pdo->query('SELECT 1 FROM users LIMIT 1'); } catch (Throwable $e) { migrateBase($pdo); }
+    // Incremental migrations
+    try { $pdo->query('SELECT 1 FROM reconciliations LIMIT 1'); } catch (Throwable $e) {
+        $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        $pdo->exec("CREATE TABLE reconciliations (id $pk, user_id INTEGER NOT NULL, account_id INTEGER NOT NULL, statement_date VARCHAR(10) NOT NULL, ending_balance BIGINT NOT NULL, tx_count INTEGER NOT NULL DEFAULT 0, adjustment BIGINT NOT NULL DEFAULT 0, created_at VARCHAR(25) NOT NULL)");
+    }
+}
+function migrateBase(PDO $pdo): void {
+    $mysql = cfg('db_driver') === 'mysql';
     $sql = file_get_contents(__DIR__ . '/../database/schema.sql');
     $sql = str_replace(['{PK}', '{TEXT}'], [$mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT', $mysql ? 'LONGTEXT' : 'TEXT'], $sql);
     if ($mysql) $sql = str_replace('DOUBLE PRECISION', 'DOUBLE', $sql);

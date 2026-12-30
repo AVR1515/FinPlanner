@@ -20,7 +20,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - 1.6 Shell de la app: barra lateral, router por hash, cabecera, selector de tema, responsive
 - 1.7 PWA: `manifest.webmanifest`, service worker (cache offline del shell), iconos
 
-## Fase 2 — Cuentas y transacciones (núcleo) ✅ (pendiente: 2.6 reconciliación guiada)
+## Fase 2 — Cuentas y transacciones (núcleo) ✅ (reconciliación guiada incluida)
 - 2.1 Cuentas: cheques, ahorros, tarjeta de crédito, efectivo, inversión, jubilación, préstamo, hipoteca, activo (casa/auto), pasivo; moneda; ocultar/cerrar; saldo inicial
 - 2.2 Transacciones: crear/editar/borrar, beneficiario, categoría, subcategorías, **splits**, **transferencias entre cuentas**, tags, notas, número de cheque, estado (pendiente/cleared/reconciliado)
 - 2.3 Búsqueda y filtros (texto, fecha, cuenta, categoría, importe, tag), orden, paginación, edición masiva
@@ -80,7 +80,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - 10.4 Escenarios "qué pasaría si"
 - 10.5 Estimador de ganancias de capital / impuestos (informativo)
 
-## Fase 11 — Investments & Watchlist 🚧 (falta proveedor de cotizaciones y TWR/IRR)
+## Fase 11 — Investments & Watchlist 🚧 (cotizaciones automáticas listas; falta TWR/IRR)
 - 11.1 Cuentas de inversión, valores, lotes, compras/ventas/dividendos/splits
 - 11.2 Posiciones, costo base, ganancia/pérdida, asignación de activos
 - 11.3 Precios manuales y proveedor de cotizaciones opcional (interfaz `QuoteProvider`)
@@ -132,4 +132,5 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - **Hito 1** — Backend PHP + SQL (SQLite/MySQL), parsers QIF/OFX/CSV, exportadores, cliente SimpleFIN.
 - **Hito 2** — Sistema de diseño, modo claro/oscuro, Dashboard, Cuentas, Transacciones, PWA.
 - **Hito 3** — Patrimonio, Plan de gastos, Metas, Facturas, Planificación, Inversiones, Lista de seguimiento, Informes, Ajustes (importador con vista previa).
+- **Hito 4** — Cotizaciones automáticas (Stooq / Finnhub, cron diario) y reconciliación guiada con ajuste e historial.
 - **Siguiente** — Fase 14 (2FA, multi-moneda, recibos), pruebas automatizadas (Fase 15), cotizaciones automáticas, reconciliación.
