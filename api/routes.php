@@ -261,6 +261,8 @@ $r->get('/networth', function () {
     foreach ($bal as &$a) $a['change'] = (int)($ch[$a['id']] ?? 0); unset($a);
     return ['current' => Finance::networth($u), 'history' => all('SELECT date, assets, liabilities FROM networth_snapshots WHERE user_id=? ORDER BY date', [$u]), 'accounts' => $bal];
 });
+$r->post('/reports/run', fn() => Reports::run(uid(), body()));
+crud($r, '/saved-reports', 'saved_reports', ['name' => 's', 'config' => 's'], 'id', ['created' => true]);
 $r->get('/reports/{kind}', function ($p) {
     $u = uid(); $from = $_GET['from'] ?? date('Y-01-01'); $to = $_GET['to'] ?? date('Y-m-d'); $acct = !empty($_GET['account_id']) ? (int)$_GET['account_id'] : null; $cats = Reports::categoryTree($u);
     $aw = $acct ? ' AND account_id=' . $acct : '';

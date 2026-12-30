@@ -41,6 +41,10 @@ function migrate(PDO $pdo): void {
         $pdo->exec("ALTER TABLE users ADD COLUMN totp_secret $t"); $pdo->exec('ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0');
         $pdo->exec("ALTER TABLE users ADD COLUMN recovery_codes $t"); $pdo->exec('ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0');
     }
+    try { $pdo->query('SELECT 1 FROM saved_reports LIMIT 1'); } catch (Throwable $e) {
+        $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        $pdo->exec("CREATE TABLE saved_reports (id $pk, user_id INTEGER NOT NULL, name VARCHAR(120) NOT NULL, config TEXT NOT NULL, created_at VARCHAR(25) NOT NULL)");
+    }
     try { $pdo->query('SELECT 1 FROM refunds LIMIT 1'); } catch (Throwable $e) {
         $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
         $pdo->exec("CREATE TABLE refunds (id $pk, user_id INTEGER NOT NULL, name VARCHAR(120) NOT NULL, amount BIGINT NOT NULL DEFAULT 0, expected_date VARCHAR(10), account_id INTEGER, status VARCHAR(10) NOT NULL DEFAULT 'waiting', note VARCHAR(255))");

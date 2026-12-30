@@ -207,4 +207,59 @@ class Reports {
         $unc = (int)val('SELECT COUNT(*) FROM transactions WHERE user_id=? AND category_id IS NULL AND is_split=0 AND transfer_id IS NULL AND amount<0 AND date>=? AND date<=?', [$uid, $from, $to]);
         return ['period' => $period, 'label' => $label, 'prev_label' => $plabel, 'from' => $from, 'to' => $to, 'series' => $series, 'income' => $income, 'spent' => $spent, 'prev_spent' => array_sum($prv), 'planned' => $planned, 'overspent' => $planned > 0 ? max(0, $spent - $planned) : null, 'savings_rate' => $income > 0 ? round(($income - $spent) / $income * 100, 1) : null, 'uncategorized' => $unc, 'rows' => $rows];
     }
+
+    /** Motor de informes: filtra transacciones y agrega por dimensión. Ver docs/reports.md */
+    public static function run(int $uid, array $c): array {
+        $from = (string)($c['from'] ?? date('Y-01-01')); $to = (string)($c['to'] ?? date('Y-m-d')); $flow = in_array($c['flow'] ?? '', ['expense', 'income', 'both'], true) ? $c['flow'] : 'expense';
+        $group = (string)($c['group'] ?? 'category'); $cats = self::categoryTree($uid); $accts = array_column(all('SELECT id, name FROM accounts WHERE user_id=?', [$uid]), 'name', 'id');
+        $agg = function (string $f, string $t) use ($uid, $c, $flow, $group, $cats, $accts, $from, $to) {
+            $sql = 'SELECT t.id tid, t.date, t.account_id, t.payee, t.memo, t.tags, COALESCE(s.category_id, t.category_id) cat, COALESCE(s.amount, t.amount) amount FROM transactions t LEFT JOIN splits s ON s.transaction_id=t.id WHERE t.user_id=? AND t.date>=? AND t.date<=?'; $p = [$uid, $f, $t];
+            if (empty($c['include_transfers'])) $sql .= ' AND t.transfer_id IS NULL'; if (empty($c['include_excluded'])) $sql .= ' AND t.excluded=0';
+            $ids = array_values(array_filter(array_map('intval', (array)($c['account_ids'] ?? [])))); if ($ids) $sql .= ' AND t.account_id IN (' . implode(',', $ids) . ')';
+            $q = trim((string)($c['text'] ?? '')); if ($q !== '') { $sql .= ' AND (t.payee LIKE ? OR t.memo LIKE ?)'; $p[] = "%$q%"; $p[] = "%$q%"; }
+            $catIds = array_map('intval', (array)($c['category_ids'] ?? [])); $tagsF = array_values(array_filter(array_map('trim', (array)($c['tags'] ?? []))));
+            $min = isset($c['min']) && $c['min'] !== '' ? (int)$c['min'] : null; $max = isset($c['max']) && $c['max'] !== '' ? (int)$c['max'] : null;
+            $rows = []; $tot = ['income' => 0, 'expense' => 0, 'count' => 0]; $tl = []; $detail = []; $pivot = [];
+            foreach (all($sql . ' ORDER BY t.date DESC, t.id DESC', $p) as $r) {
+                $a = (int)$r['amount']; if ($flow === 'expense' && $a >= 0) continue; if ($flow === 'income' && $a <= 0) continue;
+                $abs = abs($a); if ($min !== null && $abs < $min) continue; if ($max !== null && $abs > $max) continue;
+                $cat = $r['cat'] ? (int)$r['cat'] : 0; $root = self::rootOf($cats, $cat ?: null) ?? 0;
+                if ($catIds && !in_array($cat, $catIds, true) && !in_array($root, $catIds, true)) continue;
+                $rt = $r['tags'] ? array_values(array_filter(array_map('trim', explode(',', $r['tags'])))) : [];
+                if ($tagsF && !array_intersect($tagsF, $rt)) continue;
+                $month = substr($r['date'], 0, 7);
+                $keys = match ($group) {
+                    'category' => [[$root ?: 'x', $cats[$root]['name'] ?? 'Sin categoría', $cats[$root]['color'] ?? '#94a3b8']],
+                    'subcategory' => [[$cat ?: 'x', $cat ? (($cats[$cat]['parent_id'] ?? null) ? ($cats[(int)$cats[$cat]['parent_id']]['name'] ?? '') . ' › ' : '') . $cats[$cat]['name'] : 'Sin categoría', $cats[$root]['color'] ?? '#94a3b8']],
+                    'payee' => [[$r['payee'] ?: '—', $r['payee'] ?: 'Sin beneficiario', null]],
+                    'tag' => $rt ? array_map(fn($x) => [$x, $x, null], $rt) : [['—', 'Sin etiqueta', null]],
+                    'account' => [[$r['account_id'], $accts[$r['account_id']] ?? '?', null]],
+                    'month' => [[$month, $month, null]], 'year' => [[substr($r['date'], 0, 4), substr($r['date'], 0, 4), null]],
+                    'quarter' => [[substr($r['date'], 0, 4) . '-T' . (intdiv((int)substr($r['date'], 5, 2) - 1, 3) + 1), substr($r['date'], 0, 4) . ' T' . (intdiv((int)substr($r['date'], 5, 2) - 1, 3) + 1), null]],
+                    default => [['all', 'Total', null]],
+                };
+                foreach ($keys as [$k, $label, $color]) {
+                    $k = (string)$k; $rows[$k] ??= ['key' => $k, 'label' => $label, 'color' => $color, 'income' => 0, 'expense' => 0, 'count' => 0];
+                    $a > 0 ? $rows[$k]['income'] += $a : $rows[$k]['expense'] += $abs; $rows[$k]['count']++;
+                    $pivot[$k][$month] = ($pivot[$k][$month] ?? 0) + ($flow === 'both' ? $a : $abs);
+                }
+                $a > 0 ? $tot['income'] += $a : $tot['expense'] += $abs; $tot['count']++;
+                $tl[$month] ??= ['period' => $month, 'income' => 0, 'expense' => 0]; $a > 0 ? $tl[$month]['income'] += $a : $tl[$month]['expense'] += $abs;
+                if (count($detail) < 300) $detail[] = ['id' => (int)$r['tid'], 'date' => $r['date'], 'account' => $accts[$r['account_id']] ?? '', 'payee' => $r['payee'], 'category' => $cat ? ($cats[$cat]['name'] ?? '') : 'Sin categoría', 'amount' => $a];
+            }
+            return [$rows, $tot, $tl, $detail, $pivot];
+        };
+        [$rows, $tot, $tl, $detail, $pivot] = $agg($from, $to);
+        $metric = fn($r) => $flow === 'income' ? $r['income'] : ($flow === 'expense' ? $r['expense'] : $r['income'] - $r['expense']);
+        $out = array_values($rows); foreach ($out as &$r) { $r['net'] = $r['income'] - $r['expense']; $r['value'] = $metric($r); } unset($r);
+        if (in_array($group, ['month', 'quarter', 'year'], true)) usort($out, fn($a, $b) => strcmp($a['key'], $b['key'])); else usort($out, fn($a, $b) => abs($b['value']) <=> abs($a['value']));
+        $months = []; for ($d = strtotime(substr($from, 0, 7) . '-01'), $n = 0; $d <= strtotime($to) && $n < 60; $d = strtotime('+1 month', $d), $n++) $months[] = date('Y-m', $d);
+        $res = ['rows' => $out, 'totals' => $tot + ['net' => $tot['income'] - $tot['expense']], 'timeline' => array_map(fn($m) => $tl[$m] ?? ['period' => $m, 'income' => 0, 'expense' => 0], $months), 'detail' => $detail, 'months' => $months,
+            'matrix' => array_map(fn($r) => ['key' => $r['key'], 'label' => $r['label'], 'color' => $r['color'], 'values' => array_map(fn($m) => (int)($pivot[$r['key']][$m] ?? 0), $months)], $group === 'month' ? [] : array_slice($out, 0, 40))];
+        if (!empty($c['compare'])) {
+            $days = max(1, (int)((strtotime($to) - strtotime($from)) / 86400) + 1); $pt = date('Y-m-d', strtotime($from) - 86400); $pf = date('Y-m-d', strtotime($pt) - ($days - 1) * 86400);
+            [$pr, $ptot] = $agg($pf, $pt); $res['prev'] = ['from' => $pf, 'to' => $pt, 'totals' => $ptot + ['net' => $ptot['income'] - $ptot['expense']], 'values' => array_map($metric, $pr)];
+        }
+        return $res;
+    }
 }

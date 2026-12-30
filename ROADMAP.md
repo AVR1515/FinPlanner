@@ -173,3 +173,8 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - 2FA TOTP (RFC 6238) con app autenticadora, 8 códigos de recuperación de un solo uso (guardados hasheados), secreto cifrado AES-256-GCM, protección contra reutilización de código y límite de intentos.
 - Content-Security-Policy estricta (script-src 'self', sin CDN), más HSTS (bajo HTTPS), Permissions-Policy, COOP y `Cache-Control: no-store` en la API. Script de tema movido a archivo externo.
 - Pendiente: código QR para configurar la app (hoy clave manual / enlace otpauth).
+
+## Hito 12 — Informes fijos + informes personalizados (completado)
+- Motor `Reports::run` (POST /reports/run): flujo (gastos/ingresos/ambos), agrupar por categoría/subcategoría/beneficiario/etiqueta/cuenta/mes/trimestre/año, filtros (cuentas, categorías, texto, etiquetas, monto mín/máx, transferencias, excluidas), comparación con el periodo anterior, matriz mensual y detalle de transacciones.
+- Informes estándar siempre disponibles: Gastos, Resumen de gastos, Ingresos, Resumen de ingresos, Ingresos y gastos, Patrimonio, Impuestos, Ahorros y Resumen mensual (instantánea).
+- Informes propios: constructor con todos los filtros, guardado (`saved_reports`), reapertura y eliminación.

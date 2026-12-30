@@ -205,3 +205,11 @@ CREATE TABLE IF NOT EXISTS credit_scores (
   score INTEGER NOT NULL,
   source VARCHAR(60)
 );
+
+CREATE TABLE IF NOT EXISTS saved_reports (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  config {TEXT} NOT NULL,
+  created_at VARCHAR(25) NOT NULL
+);
