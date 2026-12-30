@@ -1,6 +1,7 @@
 import { get, post, put, del, state, esc, icon, money, moneyCls, fmtDate, monthLabel, empty, today, modal, toast, confirmBox, formData } from '../core.js';
 import { renderAnnual } from './annual.js';
 import { renderHousehold } from './household.js';
+import { findings, findingsHTML } from './report-insights.js';
 import { renderTaxTags } from './taxtags.js';
 import { renderMonthPdf } from './monthpdf.js';
 import { donutBlock, barChart, lineChart, PALETTE } from '../charts.js';
@@ -73,7 +74,7 @@ async function report(el, spec) {
   if (spec.cfg.tags && Array.isArray(spec.cfg.tags)) f.tags = spec.cfg.tags.join(',');
   const cats = state.categories.filter((c) => !c.parent_id); const accts = state.accounts.filter((x) => !x.closed);
   const payload = () => ({ ...f, tags: String(f.tags || '').split(',').map((x) => x.trim()).filter(Boolean), min: f.min === '' ? '' : Math.round(parseFloat(f.min) * 100), max: f.max === '' ? '' : Math.round(parseFloat(f.max) * 100) });
-  const run = (extra = {}) => post('/reports/run', { ...payload(), ...extra });
+  let lastR = null, lastN = null; const run = (extra = {}) => post('/reports/run', { ...payload(), ...extra }).then((r) => (lastR = r));
   const fixedFlow = !spec.custom && spec.preset && ['income-expense', 'savings'].includes(spec.preset.slug);
   const frame = () => {
     el.innerHTML = `<div class="page-head"><div style="display:flex;gap:12px;align-items:center"><a class="btn icon-only" href="#/reports" title="Volver">${icon('chevron-left')}</a><div><h1>${esc(title)}</h1>${spec.desc ? `<p>${spec.desc}</p>` : ''}</div></div><div class="actions"><button class="btn" id="csv">${icon('download', 'sm')} CSV</button><button class="btn" id="print">${icon('printer', 'sm')} Imprimir</button><button class="btn primary" id="save">${icon('check', 'sm')} ${id ? 'Guardar cambios' : 'Guardar informe'}</button></div></div>
@@ -153,7 +154,7 @@ async function report(el, spec) {
         <div class="card"><div class="table-wrap"><table class="t"><thead><tr><th>Mes</th><th class="r">Ingresos</th><th class="r">Gastos</th><th class="r">Ahorro</th><th class="r">Tasa</th></tr></thead><tbody>${t.map((x) => `<tr><td class="cap">${monthLabel(x.period)}</td><td class="r num">${fm(x.income)}</td><td class="r num">${fm(x.expense)}</td><td class="r num ${moneyCls(x.income - x.expense)}">${fm(x.income - x.expense)}</td><td class="r num muted">${x.income ? Math.round(((x.income - x.expense) / x.income) * 100) + '%' : '–'}</td></tr>`).join('')}</tbody></table></div></div>`;
     },
     async networth() {
-      const d = await get('/networth'); const h = d.history.filter((x) => x.date >= f.from && x.date <= f.to); const rowsA = d.accounts.filter((x) => !x.closed);
+      const d = lastN = await get('/networth'); const h = d.history.filter((x) => x.date >= f.from && x.date <= f.to); const rowsA = d.accounts.filter((x) => !x.closed);
       csvRows = [['Fecha', 'Activos', 'Pasivos', 'Neto'], ...h.map((x) => [x.date, x.assets / 100, x.liabilities / 100, (x.assets - x.liabilities) / 100])];
       const last = h[h.length - 1], first = h[0]; const net = last ? last.assets - last.liabilities : d.current.net; const ch = last && first ? net - (first.assets - first.liabilities) : 0;
       $b().innerHTML = `<div class="grid g4 keep2" style="margin-bottom:16px">${kpi('Patrimonio neto', fm(net, { round: true }))}${kpi('Cambio en el periodo', fm(ch, { round: true }), moneyCls(ch))}${kpi('Activos', fm(last?.assets || 0, { round: true }), 'pos')}${kpi('Pasivos', fm(last?.liabilities || 0, { round: true }), 'neg')}</div>
@@ -184,6 +185,6 @@ async function report(el, spec) {
       $b().querySelector('#mp').onclick = () => { f.month = pm; V.monthly(); }; $b().querySelector('#mn').onclick = () => { f.month = iso(new Date(ms.getFullYear(), ms.getMonth() + 1, 2)).slice(0, 7); V.monthly(); };
     },
   };
-  const load = async () => { $b().innerHTML = '<div class="muted" style="padding:30px;text-align:center">Calculando…</div>'; try { await V[view === 'incexp' ? 'incexp' : view](); } catch (e) { $b().innerHTML = `<div class="alert danger">${esc(e.message)}</div>`; } };
+  const load = async () => { $b().innerHTML = '<div class="muted" style="padding:30px;text-align:center">Calculando…</div>'; try { lastR = lastN = null; await V[view === 'incexp' ? 'incexp' : view](); { const fi = findingsHTML(findings(view, lastR, f, monthLabel, lastN)); if (fi && $b().firstElementChild) $b().firstElementChild.insertAdjacentHTML('beforebegin', fi); } } catch (e) { $b().innerHTML = `<div class="alert danger">${esc(e.message)}</div>`; } };
   frame(); await load();
 }

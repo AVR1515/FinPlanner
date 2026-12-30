@@ -1,9 +1,11 @@
 import { get, post, put, state, esc, icon, money, moneyCls, fmtDate, monthLabel, pct, empty, toast, typeIcon, typeLabel, modal, toCents, today } from '../core.js';
 import { barChart, lineChart, donutBlock, donut, progress, gaugeArcs, scoreGauge, PALETTE } from '../charts.js';
+import { briefingHTML, kpisHTML, projHTML, changesHTML } from './dash-insights.js';
 import { accountsPanelHTML, bindAccountsPanel } from './acctpanel.js';
 
 // id → [title, size, link]
 const WIDGETS = {
+  briefing: ['Resumen del día', 2], kpis: ['Cifras del mes', 2], cashproj: ['Flujo de efectivo proyectado', 2], changes: ['Qué cambió', 1],
   health: ['Salud financiera', 1], networth: ['Patrimonio', 2], recent: ['Transacciones recientes', 1], plan: ['Plan de gastos', 2], topcats: ['Principales categorías', 1],
   review: ['Revisar transacciones', 1], income6: ['Ingresos (6 meses)', 1], spending6: ['Gastos (6 meses)', 1], bills: ['Facturas e ingresos', 1], investments: ['Inversiones', 1],
   holdings: ['Movimientos del día', 1], credit: ['Puntaje de crédito', 1], alerts: ['Alertas e ideas', 1],
@@ -13,9 +15,11 @@ const cfg = () => { const c = state.settings.dashboard || {}; const order = [...
 
 export async function render(el) {
   if (!state.accounts.length) return welcome(el);
-  const d = await get('/dashboard'); const range = { v: 'ytd' };
+  const day = new Date().toISOString().slice(0, 10); if (localStorage.fp_last_day !== day) { if (localStorage.fp_last_day) localStorage.fp_prev_day = localStorage.fp_last_day; localStorage.fp_last_day = day; }
+  const [d, H] = await Promise.all([get('/dashboard'), get('/insights/home?since=' + (localStorage.fp_prev_day || '')).catch(() => null)]); const range = { v: 'ytd' };
   const head = (t, link, sub) => `<div class="card-head"><div><h2>${t}</h2>${sub ? `<div class="muted" style="font-size:12.5px">${sub}</div>` : ''}</div>${link ? `<a href="${link[0]}">${link[1]}</a>` : ''}</div>`;
   const W = {
+    briefing: () => (H ? briefingHTML(H) : ''), kpis: () => (H ? kpisHTML(H) : ''), cashproj: () => (H ? projHTML(H) : ''), changes: () => (H ? changesHTML(H) : ''),
     health: () => { const h = d.health; return `<div class="card"><div class="card-head"><h2>Salud financiera</h2><a href="#/health">Detalles</a></div><div class="card-body gauge-wrap">${gaugeArcs({ rings: [{ value: h.control, color: '#38bdf8', name: 'Control' }, { value: h.growth, color: '#a78bfa', name: 'Crecimiento' }, { value: h.resilience, color: '#3b82f6', name: 'Resiliencia' }], score: h.score, label: 'Puntaje de salud', size: 230 })}<div><span class="chip ${h.score >= 60 ? 'pos' : 'warn'}">${h.label}</span></div>
       <div class="gauge-sub"><div><span><i class="dot" style="background:#38bdf8"></i> ${icon('target', 'sm')} Control</span><b>${h.control}</b></div><div><span><i class="dot" style="background:#a78bfa"></i> ${icon('trending-up', 'sm')} Crecimiento</span><b>${h.growth}</b></div><div><span><i class="dot" style="background:#3b82f6"></i> ${icon('shield-check', 'sm')} Resiliencia</span><b>${h.resilience}</b></div></div>
       <p class="sub" style="margin-top:12px;font-size:12.5px">${h.tips.length ? esc(h.tips[0]) : `Ahorras ${h.savings_rate}% de tus ingresos y tienes ${h.emergency_months} meses de gastos en efectivo.`}</p></div></div>`; },

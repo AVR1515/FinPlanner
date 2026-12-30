@@ -534,6 +534,7 @@ function forecastCompute(int $u, int $days, int $min, bool $sv): array {
     $inc = array_sum(array_map(fn($e) => $e['amount'] > 0 ? $e['amount'] : 0, $events)); $out = array_sum(array_map(fn($e) => $e['amount'] < 0 ? -$e['amount'] : 0, $events));
     return ['start' => $start, 'days' => $days, 'min' => $min, 'daily_spend' => $daily, 'dates' => $dates, 'series' => $series, 'events' => $events, 'lowest' => $low, 'first_below' => $firstBelow, 'income_scheduled' => $inc, 'bills_scheduled' => $out, 'accounts' => array_map(fn($a) => ['id' => $a['id'], 'name' => $a['name'], 'balance' => $a['balance']], $liquid)];
 }
+$r->get('/insights/home', fn() => Insights::home(uid(), (string)($_GET['since'] ?? '')));
 $r->get('/forecast', fn() => forecastCompute(uid(), max(14, min(180, (int)($_GET['days'] ?? 60))), (int)($_GET['min'] ?? 0), ($_GET['savings'] ?? '0') === '1'));
 /** Calendario financiero de un mes: eventos programados, movimientos reales por día y saldo proyectado. */
 $r->get('/calendar', function () {

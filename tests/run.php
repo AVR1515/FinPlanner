@@ -243,6 +243,8 @@ t('gastos compartidos: el otro miembro ve los mismos gastos', $anaSp === [200, 2
 call('DELETE', '/splits/' . $e1['id']); call('DELETE', '/splits/' . $e2['id']);
 [, $hh2] = call('GET', '/household'); foreach ($hh2['members'] as $mm) call('DELETE', '/household/members/' . $mm['id']);
 [, $bo] = call('GET', '/bootstrap'); t('privadas: al quitar a un miembro, sus cuentas privadas pasan al administrador', in_array('Cuenta de Ana', array_column($bo['accounts'], 'name'), true));
+[$ci, $ih] = call('GET', '/insights/home?since=' . date('Y-m-d', strtotime('-5 days')));
+t('resumen del dashboard: cifras, ritmo, cambios y proyección', $ci === 200 && isset($ih['kpis']['spent']['spark']) && count($ih['kpis']['spent']['spark']) === 12 && count($ih['projection']['dates']) === 61 && count($ih['projection']['expected']) === 61 && isset($ih['changes']['up']) && is_array($ih['lines']) && $ih['since']['count'] >= 0, $ci . ' ' . substr(json_encode($ih), 0, 200));
 [, $wb] = call('GET', '/whatif/base'); t('what-if: base con patrimonio, ingresos y gastos', isset($wb['net'], $wb['income'], $wb['expense']) && is_array($wb['debts']));
 [, $cats] = call('GET', '/categories'); $food = null; foreach ($cats as $c) if ($c['name'] === 'Groceries' || $c['name'] === 'Comida') $food = $c; $food = $food ?? $cats[0];
 call('PUT', '/categories/' . $food['id'], ['rollover' => 1]); call('PUT', '/budget', ['category_id' => (int)$food['id'], 'month' => 'default', 'amount' => 100000]);

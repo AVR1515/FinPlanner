@@ -296,3 +296,8 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 ## Hito 38 — Cuentas privadas y gastos compartidos
 - **Cuentas privadas**: cada persona puede marcar una cuenta como privada; solo ella la ve (con sus transacciones, saldos, patrimonio, informes y búsquedas). El filtrado es central en la capa de consultas, no cuenta por cuenta. Los enlaces públicos nunca las incluyen. Al quitar a un miembro, sus cuentas privadas pasan al administrador.
 - **Gastos compartidos** (nueva sección): registra quién pagó y cómo se reparte (partes iguales, porcentajes o montos exactos, con centavos que cuadran), saldo por persona, «para quedar a mano» con el mínimo de pagos, pagos de liquidación y gráfico mensual.
+
+## Hito 39 — Dashboard inteligente e informes con hallazgos
+- Dashboard: «Resumen del día» (cuánto puedes gastar hoy según el plan, ritmo del mes vs. tu promedio, agenda de la semana, facturas vencidas, cambios desde tu última visita), «Cifras del mes» con minigráficos y comparación contra el mes pasado y el mismo período del año anterior, «Flujo de efectivo proyectado» a 60 días (esperado/prudente/optimista, alerta de saldo negativo) y «Qué cambió» (categorías que suben/bajan, comercios nuevos, compras grandes). Todos reordenables desde Personalizar. API `GET /insights/home`.
+- Informes: tarjeta «Hallazgos» escrita a partir de los datos de cada informe (concentración, mayor cambio, picos, tendencia, meses en negativo, tasa de ahorro, deuda/activos), sin IA.
+- Corregida una regla CSS que había dejado el Dashboard sin su cuadrícula.
