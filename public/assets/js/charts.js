@@ -25,7 +25,7 @@ export function lineChart({ labels, series, height = 240, area = true }) {
   const X = (i) => L + (iw * i) / n, Y = (v) => T + ih - ((v - min) / (max - min)) * ih;
   let g = '';
   for (let i = 0; i <= 4; i++) { const v = min + ((max - min) * i) / 4; const y = Y(v); g += `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 8}" y="${y + 4}" text-anchor="end">${short(v)}</text>`; }
-  const step = Math.ceil(labels.length / 8); labels.forEach((lb, i) => { if (i % step === 0 || i === labels.length - 1) g += `<text x="${X(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'}">${esc(lb)}</text>`; });
+  const step = Math.ceil(labels.length / 8); labels.forEach((lb, i) => { if (i % step === 0 || (i === labels.length - 1 && (i % step) > step * 0.6)) g += `<text x="${X(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'}">${esc(lb)}</text>`; });
   const id = 'g' + Math.random().toString(36).slice(2, 7);
   series.forEach((s, k) => {
     const pts = s.values.map((v, i) => [X(i), Y(v)]); const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');

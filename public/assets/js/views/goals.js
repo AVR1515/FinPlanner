@@ -1,0 +1,36 @@
+import { get, post, put, del, state, esc, icon, money, toCents, toDollars, pct, fmtDate, modal, toast, confirmBox, formData, empty, accountOptions } from '../core.js';
+import { progress } from '../charts.js';
+
+const COLORS = ['#4f46e5', '#12935b', '#f59e0b', '#ec4899', '#0ea5e9', '#d6334a', '#8b5cf6', '#14b8a6'];
+export async function render(el) {
+  const draw = async () => {
+    const [goals, d] = await Promise.all([get('/goals'), get('/dashboard')]); const byId = Object.fromEntries(d.goals.map((g) => [g.id, g]));
+    const items = goals.map((g) => ({ ...g, current: byId[g.id]?.current ?? g.current }));
+    const months = (g) => { if (!g.target_date) return null; const t = new Date(g.target_date), n = new Date(); return Math.max(1, (t.getFullYear() - n.getFullYear()) * 12 + t.getMonth() - n.getMonth()); };
+    const card = (g) => { const p = pct(g.current, g.target), left = Math.max(0, g.target - g.current), mo = months(g); const need = mo ? Math.ceil(left / mo) : null; const eta = g.monthly > 0 && left > 0 ? Math.ceil(left / g.monthly) : null;
+      return `<div class="card pad"><div style="display:flex;align-items:center;gap:12px;margin-bottom:14px"><div class="ico-badge" style="background:${g.color}22;color:${g.color}">${icon(g.kind === 'debt' ? 'trending-up' : 'target')}</div><div class="grow" style="flex:1;min-width:0"><div style="font-weight:600" class="ellipsis">${esc(g.name)}</div><div class="cell-sub">${g.kind === 'debt' ? 'Pago de deuda' : 'Ahorro'}${g.account_name ? ' · ' + esc(g.account_name) : ''}</div></div><button class="btn ghost icon-only sm" data-edit="${g.id}">${icon('pencil', 'sm')}</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><b class="num" style="font-size:20px">${money(g.current, { round: true })}</b><span class="muted num">de ${money(g.target, { round: true })}</span></div>${progress(p, g.color)}
+      <div style="display:flex;justify-content:space-between;margin-top:10px;font-size:12.5px;color:var(--text-2)"><span>${Math.min(p, 999)}% completado</span><span>${p >= 100 ? '<span class="chip pos">¡Meta lograda!</span>' : g.target_date ? 'Meta: ' + fmtDate(g.target_date, { month: 'short', year: 'numeric' }) : eta ? `~${eta} meses al ritmo actual` : ''}</span></div>
+      ${need && left > 0 ? `<div class="hint">Necesitas aportar <b>${money(need, { round: true })}</b>/mes para llegar a tiempo${g.monthly ? ` (aportas ${money(g.monthly, { round: true })})` : ''}.</div>` : ''}
+      ${!g.account_id && p < 100 ? `<button class="btn sm" style="margin-top:12px" data-add="${g.id}">${icon('plus', 'sm')} Añadir aporte</button>` : ''}</div>`; };
+    const tot = items.reduce((s, g) => s + g.current, 0), tt = items.reduce((s, g) => s + g.target, 0);
+    el.innerHTML = `<div class="page-head"><div><h1>Metas</h1><p>${items.length ? `${money(tot, { round: true })} acumulados de ${money(tt, { round: true })} en ${items.length} metas` : 'Define qué quieres lograr y sigue tu progreso.'}</p></div><button class="btn primary" id="new">${icon('plus', 'sm')} Nueva meta</button></div>
+      ${items.length ? `<div class="grid g3" style="align-items:start">${items.map(card).join('')}</div>` : empty('target', 'Aún no tienes metas', 'Crea una meta para tu fondo de emergencia, un viaje o pagar una deuda.', '<button class="btn primary" id="new2">Crear meta</button>')}`;
+    const form = (g) => {
+      const m = modal({ title: g ? 'Editar meta' : 'Nueva meta', body: `<form id="gf"><label class="field"><span>Nombre</span><input class="input" name="name" value="${esc(g?.name || '')}" required></label>
+        <div class="row c2"><label class="field"><span>Tipo</span><select class="input" name="kind"><option value="save" ${g?.kind !== 'debt' ? 'selected' : ''}>Ahorro</option><option value="debt" ${g?.kind === 'debt' ? 'selected' : ''}>Pago de deuda</option></select></label><label class="field"><span>Monto objetivo</span><input class="input num" name="target" value="${g ? toDollars(g.target) : ''}" required></label></div>
+        <div class="row c2"><label class="field"><span>Fecha objetivo</span><input class="input" type="date" name="target_date" value="${g?.target_date || ''}"></label><label class="field"><span>Aporte mensual</span><input class="input num" name="monthly" value="${g ? toDollars(g.monthly) : ''}"></label></div>
+        <div class="row c2"><label class="field"><span>Cuenta vinculada</span><select class="input" name="account_id">${accountOptions(g?.account_id, { blank: 'Ninguna (aportes manuales)' })}</select><div class="hint">Si vinculas una cuenta, el progreso sigue su saldo.</div></label><label class="field"><span>Ahorrado hasta ahora</span><input class="input num" name="current" value="${g ? toDollars(g.current) : '0.00'}"></label></div>
+        <div class="field"><span style="font-size:12px;font-weight:600;color:var(--text-2)">Color</span><div style="display:flex;gap:8px;margin-top:6px">${COLORS.map((c, i) => `<label><input type="radio" name="color" value="${c}" ${(g?.color || COLORS[0]) === c ? 'checked' : ''} style="display:none"><span class="dot" style="width:24px;height:24px;background:${c};cursor:pointer;box-shadow:0 0 0 2px var(--surface)"></span></label>`).join('')}</div></div></form>`,
+        foot: `${g ? `<button class="btn danger" id="del" style="margin-right:auto">Eliminar</button>` : ''}<button class="btn" data-close>Cancelar</button><button class="btn primary" id="save">Guardar</button>` });
+      m.el.querySelectorAll('input[name=color]').forEach((r) => r.addEventListener('change', () => m.el.querySelectorAll('input[name=color]+span').forEach((s) => (s.style.outline = ''))));
+      m.$('#save').onclick = async () => { const f = formData(m.$('#gf')); const b = { name: f.name, kind: f.kind, target: toCents(f.target), current: toCents(f.current), target_date: f.target_date, monthly: toCents(f.monthly), account_id: f.account_id, color: f.color }; try { g ? await put('/goals/' + g.id, b) : await post('/goals', b); m.close(); toast('Meta guardada'); draw(); } catch (e) { toast(e.message, 'error'); } };
+      m.$('#gf').addEventListener('submit', (e) => { e.preventDefault(); m.$('#save').click(); });
+      m.$('#del')?.addEventListener('click', async () => { if (await confirmBox('¿Eliminar esta meta?')) { await del('/goals/' + g.id); m.close(); draw(); } });
+    };
+    el.querySelector('#new')?.addEventListener('click', () => form()); el.querySelector('#new2')?.addEventListener('click', () => form());
+    el.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => form(items.find((g) => g.id == b.dataset.edit))));
+    el.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => { const g = items.find((x) => x.id == b.dataset.add); const m = modal({ title: 'Añadir aporte · ' + g.name, body: `<label class="field"><span>Monto</span><input class="input num" id="amt" placeholder="0.00"></label>`, foot: '<button class="btn" data-close>Cancelar</button><button class="btn primary" id="ok">Añadir</button>' }); m.$('#ok').onclick = async () => { await put('/goals/' + g.id, { current: g.current + toCents(m.$('#amt').value) }); m.close(); toast('Aporte añadido'); draw(); }; }));
+  };
+  await draw();
+}

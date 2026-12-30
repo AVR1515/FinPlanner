@@ -38,7 +38,7 @@ class Importer {
                     if ($dup && !$t['transfer']) { $res['duplicates']++; continue; }
                     if ($dup && $t['transfer']) { $res['duplicates']++; continue; }
                 }
-                if (count($res['preview']) < 15) $res['preview'][] = ['date' => $t['date'], 'account' => $t['account'], 'payee' => $t['payee'], 'category' => $t['category'] ?: ($t['transfer'] ? '[' . $t['transfer'] . ']' : ''), 'amount' => $t['amount']];
+                if (count($res['preview']) < 15) $res['preview'][] = ['date' => $t['date'], 'account' => $t['account'], 'payee' => $t['payee'], 'category' => $t['splits'] ? 'Dividida (' . count($t['splits']) . ')' : ($t['category'] ?: ($t['transfer'] ? '[' . $t['transfer'] . ']' : '')), 'amount' => $t['amount']];
                 $res['imported']++;
                 if (!$commit) continue;
                 $cat = $t['splits'] ? null : Finance::categoryByPath($uid, $t['category'], $catCache, $t['amount'] > 0 ? 1 : -1);

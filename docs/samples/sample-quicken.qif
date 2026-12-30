@@ -1,0 +1,81 @@
+!Option:AutoSwitch
+!Account
+NQuicken Checking
+TBank
+^
+NQuicken Visa
+TCCard
+^
+NQuicken Brokerage
+TInvst
+^
+!Clear:AutoSwitch
+!Type:Cat
+NGroceries
+E
+^
+NSalary
+I
+^
+!Account
+NQuicken Checking
+TBank
+^
+!Type:Bank
+D12/31'24
+T-120.50
+CX
+PSafeway
+LGroceries
+MWeekly shopping
+^
+D1/2'25
+T3200.00
+PACME Payroll
+LSalary
+^
+D1/5'25
+T-250.00
+PCostco
+SGroceries
+$-150.00
+SHousehold:Supplies
+$-100.00
+^
+D1/10'25
+T-500.00
+PPayment to Visa
+L[Quicken Visa]
+^
+!Account
+NQuicken Visa
+TCCard
+^
+!Type:CCard
+D1/10'25
+T500.00
+PPayment from Checking
+L[Quicken Checking]
+^
+D1/12'25
+T-42.15
+PShell Oil
+LAuto:Fuel/Road Trip
+^
+!Account
+NQuicken Brokerage
+TInvst
+^
+!Type:Invst
+D1/15'25
+NBuy
+YVanguard Total Stock Market
+I250.00
+Q10
+T2500.00
+^
+D1/20'25
+NDiv
+YVanguard Total Stock Market
+T18.40
+^

@@ -155,3 +155,5 @@ table.t tr.group td { background: var(--surface-2); font-weight: 600; font-size:
 }
 @media (max-width: 860px) { .g4.keep2 { grid-template-columns: 1fr 1fr; } }
 @media print { .sidebar, .topbar, .actions, .toolbar { display: none !important; } .app { display: block; } .card { box-shadow: none; } }
+
+.cap::first-letter { text-transform: uppercase; }

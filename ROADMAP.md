@@ -11,7 +11,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - 0.2 ✅ Comparativa de proveedores bancarios y precios → `docs/BANK-DATA-PROVIDERS.md` (decisión: **SimpleFIN Bridge** ≈ $15/año, con capa de abstracción para Teller/Plaid)
 - 0.3 ✅ Stack, convenciones y estructura del repo
 
-## Fase 1 — Fundación técnica 🚧
+## Fase 1 — Fundación técnica ✅
 - 1.1 Estructura: `public/` (SPA, assets), `api/` (PHP), `database/` (esquema + migraciones), `docs/`
 - 1.2 Capa de datos PDO portable SQLite/MySQL, migrador versionado
 - 1.3 Autenticación: registro/login, `password_hash` (Argon2id/bcrypt), sesiones seguras, CSRF, límite de intentos
@@ -20,7 +20,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - 1.6 Shell de la app: barra lateral, router por hash, cabecera, selector de tema, responsive
 - 1.7 PWA: `manifest.webmanifest`, service worker (cache offline del shell), iconos
 
-## Fase 2 — Cuentas y transacciones (núcleo) 🚧
+## Fase 2 — Cuentas y transacciones (núcleo) ✅ (pendiente: 2.6 reconciliación guiada)
 - 2.1 Cuentas: cheques, ahorros, tarjeta de crédito, efectivo, inversión, jubilación, préstamo, hipoteca, activo (casa/auto), pasivo; moneda; ocultar/cerrar; saldo inicial
 - 2.2 Transacciones: crear/editar/borrar, beneficiario, categoría, subcategorías, **splits**, **transferencias entre cuentas**, tags, notas, número de cheque, estado (pendiente/cleared/reconciliado)
 - 2.3 Búsqueda y filtros (texto, fecha, cuenta, categoría, importe, tag), orden, paginación, edición masiva
@@ -29,7 +29,7 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - 2.6 Reconciliación de cuentas
 - 2.7 Detección de duplicados
 
-## Fase 3 — Importación y exportación (compatibilidad Quicken) 🚧
+## Fase 3 — Importación y exportación (compatibilidad Quicken) ✅ (pendiente: 3.5 restaurar respaldo JSON, perfiles CSV guardados)
 - 3.1 Importador **QIF** completo (cuentas, categorías, splits, transferencias, tags, inversiones)
 - 3.2 Importador **OFX/QFX** (SGML y XML) con dedupe por FITID
 - 3.3 Importador **CSV** con asistente de mapeo y perfiles (Quicken, Simplifi, Mint, genérico)
@@ -37,62 +37,62 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - 3.5 Exportadores **CSV** (plantilla Simplifi) y **QIF**; respaldo/restauración JSON completo
 - 3.6 Reconciliación de saldos tras migrar
 
-## Fase 4 — Conexión bancaria ⬜
+## Fase 4 — Conexión bancaria 🚧 (SimpleFIN implementado; falta probar con un token real)
 - 4.1 Interfaz `BankProvider` + implementación **SimpleFIN Bridge** (claim token → access URL cifrada → sincronización diaria)
 - 4.2 Mapeo cuenta bancaria ↔ cuenta local, dedupe por `external_id`, saldos
 - 4.3 Sincronización manual y programada (cron CLI `php api/cron/sync.php`)
 - 4.4 Adaptadores Teller / Plaid (opcional)
 - 4.5 Estado de conexión, errores y reautenticación
 
-## Fase 5 — Dashboard 🚧
+## Fase 5 — Dashboard ✅ (pendiente: 5.4 widgets configurables)
 - 5.1 Resumen: saldo total, gasto del mes, ingresos, ahorro, patrimonio
 - 5.2 Gráficos propios en SVG (barras, dona, líneas/área) sin librerías externas
 - 5.3 Próximas facturas, progreso de presupuesto, metas, últimas transacciones, alertas
 - 5.4 Widgets configurables
 
-## Fase 6 — Net Worth (Patrimonio) 🚧
+## Fase 6 — Net Worth (Patrimonio) ✅ (pendiente: valuación manual con historial)
 - 6.1 Activos vs pasivos, historial mensual, desglose por tipo de cuenta
 - 6.2 Snapshots automáticos y gráfica de evolución
 - 6.3 Activos manuales (propiedades, vehículos) con valuación manual
 
-## Fase 7 — Spending Plan (Presupuesto) 🚧
+## Fase 7 — Spending Plan (Presupuesto) ✅ (pendiente: rollover de sobrantes)
 - 7.1 Presupuesto por categoría y mes (fijo / variable / flexible)
 - 7.2 Plan estilo Simplifi: Ingreso − Gastos fijos − Ahorro = **Disponible para gastar**
 - 7.3 Arrastre de sobrante (rollover), copiar mes anterior, alertas de sobregasto
 - 7.4 Vista real vs. presupuesto con barras de progreso
 
-## Fase 8 — Goals (Metas) 🚧
+## Fase 8 — Goals (Metas) ✅
 - 8.1 Metas de ahorro con monto, fecha, cuenta vinculada o contribuciones manuales
 - 8.2 Progreso, proyección y aporte mensual requerido
 - 8.3 Metas de pago de deuda
 
-## Fase 9 — Bills & Income (Facturas e ingresos) 🚧
+## Fase 9 — Bills & Income (Facturas e ingresos) ✅
 - 9.1 Facturas y suscripciones recurrentes (frecuencia, día, monto, categoría, cuenta)
 - 9.2 Ingresos recurrentes (nómina)
 - 9.3 Calendario, estados (pagada/vencida/próxima), marcar como pagada → crea transacción
 - 9.4 Detección automática de recurrentes desde el historial
 - 9.5 Proyección de flujo de caja
 
-## Fase 10 — Planning Tools (Herramientas de planificación) 🚧
+## Fase 10 — Planning Tools (Herramientas de planificación) ✅ (pendiente: 10.5 estimador de impuestos)
 - 10.1 Jubilación: proyección con aportes, rendimiento, inflación, Seguro Social estimado
 - 10.2 Pago de deudas: **avalancha vs. bola de nieve** con calendario
 - 10.3 Calculadoras de préstamo/hipoteca (amortización), ahorro, interés compuesto, FIRE
 - 10.4 Escenarios "qué pasaría si"
 - 10.5 Estimador de ganancias de capital / impuestos (informativo)
 
-## Fase 11 — Investments & Watchlist 🚧
+## Fase 11 — Investments & Watchlist 🚧 (falta proveedor de cotizaciones y TWR/IRR)
 - 11.1 Cuentas de inversión, valores, lotes, compras/ventas/dividendos/splits
 - 11.2 Posiciones, costo base, ganancia/pérdida, asignación de activos
 - 11.3 Precios manuales y proveedor de cotizaciones opcional (interfaz `QuoteProvider`)
 - 11.4 **Watchlist** con precios objetivo
 - 11.5 Rendimiento histórico (TWR/IRR)
 
-## Fase 12 — Reports (Informes) 🚧
+## Fase 12 — Reports (Informes) ✅ (pendiente: filtros guardables)
 - 12.1 Gastos por categoría, ingresos vs. gastos, flujo de caja, por beneficiario, por tag, patrimonio, inversiones
 - 12.2 Comparación de períodos, filtros guardables
 - 12.3 Exportar a CSV / imprimir / PDF
 
-## Fase 13 — Settings 🚧
+## Fase 13 — Settings ✅
 - 13.1 Perfil, contraseña, moneda, formato de fecha, primer día de semana
 - 13.2 Tema claro/oscuro/sistema
 - 13.3 Categorías, tags, reglas, conexiones, importar/exportar, respaldos
@@ -128,4 +128,8 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 ---
 
 ### Registro de avance
-Se actualizará aquí conforme se complete cada fase.
+- **Hito 0** — Roadmap, comparativa de proveedores bancarios y notas de migración Quicken.
+- **Hito 1** — Backend PHP + SQL (SQLite/MySQL), parsers QIF/OFX/CSV, exportadores, cliente SimpleFIN.
+- **Hito 2** — Sistema de diseño, modo claro/oscuro, Dashboard, Cuentas, Transacciones, PWA.
+- **Hito 3** — Patrimonio, Plan de gastos, Metas, Facturas, Planificación, Inversiones, Lista de seguimiento, Informes, Ajustes (importador con vista previa).
+- **Siguiente** — Fase 14 (2FA, multi-moneda, recibos), pruebas automatizadas (Fase 15), cotizaciones automáticas, reconciliación.

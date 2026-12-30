@@ -1,1 +1,27 @@
 # FinPlanner
+
+Planificador financiero personal, web y PWA, compatible con Quicken / Simplifi.
+**PHP 8 + SQL (SQLite o MySQL) · JavaScript vanilla · CSS propio sin frameworks · todo local (sin CDN).**
+
+Roadmap: [ROADMAP.md](ROADMAP.md) · Proveedores bancarios: [docs/BANK-DATA-PROVIDERS.md](docs/BANK-DATA-PROVIDERS.md) · Migración desde Quicken: [docs/QUICKEN-MIGRATION.md](docs/QUICKEN-MIGRATION.md)
+
+## Ejecutar en local
+
+```bash
+php -S localhost:8080 -t public public/router.php
+```
+
+Abre http://localhost:8080, crea una cuenta y pulsa **Cargar ejemplo** (o importa `docs/samples/sample-quicken.qif`).
+La base de datos SQLite se crea sola en `storage/`. Para MySQL define `FP_DB_DRIVER=mysql`, `FP_MYSQL_DSN`, `FP_MYSQL_USER`, `FP_MYSQL_PASS` (o `api/config.local.php`).
+
+## Estructura
+
+| Ruta | Contenido |
+|---|---|
+| `public/` | Document root: SPA (`index.html`, `assets/`), PWA (`manifest`, `sw.js`), `api/index.php` |
+| `api/` | Rutas REST, librerías (parsers, importador, SimpleFIN, informes) |
+| `database/schema.sql` | Esquema portable SQLite/MySQL (importes en centavos) |
+| `docs/` | Decisiones y notas |
+
+## Despliegue (Apache)
+Apunta el DocumentRoot a `public/` (incluye `.htaccess`). Mantén `api/`, `database/` y `storage/` fuera del docroot. Usa HTTPS y programa `php api/cron/sync.php` a diario si usas SimpleFIN.
