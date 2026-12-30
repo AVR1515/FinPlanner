@@ -59,7 +59,7 @@ class SimpleFin {
                 $amt = (int)round((float)$t['amount'] * 100);
                 [$payee, $cat, $tags] = Finance::applyRules($uid, $t['description'] ?? '', null, '', $rules);
                 insert('transactions', ['user_id' => $uid, 'account_id' => $id, 'date' => gmdate('Y-m-d', (int)$t['posted']), 'amount' => $amt, 'payee' => $payee, 'original_payee' => $t['description'] ?? '', 'category_id' => $cat,
-                    'status' => !empty($t['pending']) ? 'pending' : 'cleared', 'external_id' => $x, 'tags' => $tags ?: null, 'created_at' => now()]);
+                    'status' => !empty($t['pending']) ? 'pending' : 'cleared', 'reviewed' => 0, 'external_id' => $x, 'tags' => $tags ?: null, 'created_at' => now()]);
                 $added++;
             }
             // Align balance: opening = reported balance − sum(transactions)

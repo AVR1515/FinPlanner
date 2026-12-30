@@ -1,12 +1,12 @@
-import { state, get, post, $, $$, esc, icon, refreshState, applyTheme, toast, loading, api } from './core.js';
+import { modal, state, get, post, $, $$, esc, icon, refreshState, applyTheme, toast, loading, api } from './core.js';
 import { openTxForm } from './views/txform.js';
 
 const NAV = [
   ['dashboard', 'Dashboard', 'layout-dashboard'], ['transactions', 'Transacciones', 'arrow-left-right'], ['accounts', 'Cuentas', 'landmark'], ['networth', 'Patrimonio', 'trending-up'],
   ['budget', 'Plan de gastos', 'piggy-bank'], ['goals', 'Metas', 'target'], ['bills', 'Facturas e ingresos', 'calendar-clock'], ['planning', 'Planificación', 'calculator'],
-  ['investments', 'Inversiones', 'candlestick-chart'], ['watchlist', 'Lista de seguimiento', 'eye'], ['reports', 'Informes', 'bar-chart-3'], ['settings', 'Ajustes', 'settings'],
+  ['investments', 'Inversiones', 'candlestick-chart'], ['watchlist', 'Lista de seguimiento', 'eye'], ['spending', 'Gastos', 'circle-dollar-sign'], ['reports', 'Informes', 'bar-chart-3'], ['settings', 'Ajustes', 'settings'],
 ];
-const GROUPS = { dashboard: 'General', budget: 'Planificar', investments: 'Invertir', reports: 'Analizar' };
+const GROUPS = { dashboard: 'General', budget: 'Planificar', investments: 'Invertir', spending: 'Analizar' };
 const views = {};
 for (const [k] of NAV) views[k] = () => import(`./views/${k}.js`);
 
@@ -49,7 +49,7 @@ function renderShell() {
     <button class="btn ghost icon-only sm" id="logout" title="Cerrar sesión" aria-label="Cerrar sesión">${icon('log-out')}</button></div></aside>
     <div class="main"><header class="topbar"><button class="btn ghost icon-only menu-btn" id="menu" aria-label="Menú">${icon('menu')}</button>
       <div class="search">${icon('search', 'sm')}<input class="input" id="gsearch" placeholder="Buscar transacciones…" aria-label="Buscar"></div><div class="spacer"></div>
-      <button class="btn ghost icon-only" id="theme" title="Cambiar tema" aria-label="Cambiar tema">${icon('moon')}</button>
+      <button class="btn ghost icon-only bell" id="bell" title="Notificaciones" aria-label="Notificaciones">${icon('bell')}</button><button class="btn ghost icon-only" id="theme" title="Cambiar tema" aria-label="Cambiar tema">${icon('moon')}</button>
       <button class="btn primary" id="addtx">${icon('plus', 'sm')}<span class="hide-m">Nueva transacción</span></button></header>
       <main class="content" id="view"></main></div></div>`;
   $('#logout').onclick = async () => { await post('/auth/logout'); location.hash = ''; location.reload(); };
@@ -62,6 +62,8 @@ function renderShell() {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     localStorage.setItem('fp_theme', next); applyTheme(next); setIcon(); state.settings.theme = next; api('PUT', '/settings', { theme: next }).catch(() => {});
   };
+  get('/alerts').then((a) => { if (a.length) $('#bell').insertAdjacentHTML('beforeend', `<span class="badge">${a.length}</span>`); state.alerts = a; }).catch(() => {});
+  $('#bell').onclick = () => modal({ title: 'Notificaciones', body: (state.alerts || []).map((a) => `<div class="alert ${a.level}">${icon(a.level === 'info' ? 'info' : 'alert-triangle', 'sm')}<span>${esc(a.text)}</span></div>`).join('') || '<div class="sub">No tienes notificaciones. ✓</div>' });
   window.addEventListener('hashchange', route);
   window.addEventListener('keydown', (e) => { if (e.key === '/' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); $('#gsearch').focus(); } });
 }

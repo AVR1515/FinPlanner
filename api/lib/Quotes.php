@@ -44,9 +44,9 @@ class Quotes {
     public static function refresh(int $uid): array {
         $s = json_decode((string)val('SELECT settings FROM users WHERE id=?', [$uid]) ?: '{}', true) ?: [];
         $provider = $s['quote_provider'] ?? 'stooq'; $key = !empty($s['quote_key']) ? decryptSecret($s['quote_key']) : null;
-        $secs = all('SELECT id, symbol, price, price_date FROM securities WHERE user_id=?', [$uid]); $wl = all('SELECT id, symbol, price FROM watchlist WHERE user_id=?', [$uid]);
+        $secs = all('SELECT id, symbol, price, prev_price, price_date FROM securities WHERE user_id=?', [$uid]); $wl = all('SELECT id, symbol, price FROM watchlist WHERE user_id=?', [$uid]);
         $res = self::fetch($provider, array_merge(array_column($secs, 'symbol'), array_column($wl, 'symbol')), $key); $n = 0;
-        foreach ($secs as $x) if ($q = $res['quotes'][strtoupper($x['symbol'])] ?? null) { q('UPDATE securities SET price=?, price_date=? WHERE id=?', [$q['price'], $q['date'], $x['id']]); $n++; }
+        foreach ($secs as $x) if ($q = $res['quotes'][strtoupper($x['symbol'])] ?? null) { $prev = $q['prev'] ?? ((int)$x['price'] !== $q['price'] ? (int)$x['price'] : (int)$x['prev_price']); q('UPDATE securities SET price=?, prev_price=?, price_date=? WHERE id=?', [$q['price'], $prev, $q['date'], $x['id']]); $n++; }
         foreach ($wl as $x) if ($q = $res['quotes'][strtoupper($x['symbol'])] ?? null) { $prev = $q['prev'] ?? (int)$x['price']; q('UPDATE watchlist SET price=?, prev_close=? WHERE id=?', [$q['price'], $prev ?: $q['price'], $x['id']]); $n++; }
         return ['updated' => $n, 'errors' => $res['errors'], 'provider' => $provider];
     }

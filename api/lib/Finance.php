@@ -71,14 +71,14 @@ class Finance {
         return $accts;
     }
     public static function positions(int $uid, ?int $accountId = null): array {
-        $sql = 'SELECT i.account_id, i.security_id, s.symbol, s.name, s.type, s.price, s.price_date, i.action, i.quantity, i.amount, i.fees FROM investment_tx i LEFT JOIN securities s ON s.id=i.security_id WHERE i.user_id=?';
+        $sql = 'SELECT i.account_id, i.security_id, s.symbol, s.name, s.type, s.price, s.prev_price, s.price_date, i.action, i.quantity, i.amount, i.fees FROM investment_tx i LEFT JOIN securities s ON s.id=i.security_id WHERE i.user_id=?';
         $p = [$uid]; if ($accountId) { $sql .= ' AND i.account_id=?'; $p[] = $accountId; }
         $sql .= ' ORDER BY i.date, i.id';
         $pos = [];
         foreach (all($sql, $p) as $r) {
             if (!$r['security_id']) continue;
             $k = $r['account_id'] . ':' . $r['security_id'];
-            $pos[$k] ??= ['account_id' => (int)$r['account_id'], 'security_id' => (int)$r['security_id'], 'symbol' => $r['symbol'], 'name' => $r['name'], 'type' => $r['type'], 'price' => (int)$r['price'], 'price_date' => $r['price_date'], 'quantity' => 0.0, 'cost' => 0.0, 'income' => 0];
+            $pos[$k] ??= ['account_id' => (int)$r['account_id'], 'security_id' => (int)$r['security_id'], 'symbol' => $r['symbol'], 'name' => $r['name'], 'type' => $r['type'], 'price' => (int)$r['price'], 'prev_price' => (int)$r['prev_price'], 'price_date' => $r['price_date'], 'quantity' => 0.0, 'cost' => 0.0, 'income' => 0];
             $q = (float)$r['quantity']; $a = abs((int)$r['amount']);
             switch ($r['action']) {
                 case 'buy': case 'reinvest': case 'add': $pos[$k]['quantity'] += $q; $pos[$k]['cost'] += $a + (int)$r['fees']; break;
@@ -93,6 +93,8 @@ class Finance {
         foreach ($pos as $p) {
             if ($p['quantity'] < 1e-9) continue;
             $p['value'] = (int)round($p['quantity'] * $p['price']); $p['cost'] = (int)round($p['cost']);
+            $p['day_change'] = $p['prev_price'] > 0 ? (int)round($p['quantity'] * ($p['price'] - $p['prev_price'])) : 0;
+            $p['day_pct'] = $p['prev_price'] > 0 ? round(($p['price'] - $p['prev_price']) / $p['prev_price'] * 100, 2) : 0;
             $p['gain'] = $p['value'] - $p['cost'];
             $p['gain_pct'] = $p['cost'] > 0 ? round($p['gain'] / $p['cost'] * 100, 2) : 0;
             $out[] = $p;

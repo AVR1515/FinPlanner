@@ -45,7 +45,7 @@ class Importer {
                 [$payee, $cat, $tags] = Finance::applyRules($uid, $t['payee'], $cat, implode(',', $t['tags']), $rules);
                 $id = insert('transactions', ['user_id' => $uid, 'account_id' => $aid, 'date' => $t['date'], 'amount' => $t['amount'], 'payee' => $payee, 'original_payee' => $t['payee'],
                     'category_id' => $cat, 'memo' => $t['memo'] ?: null, 'check_no' => $t['check'] ?: null, 'status' => $t['status'], 'external_id' => $ext, 'batch_id' => $batch,
-                    'is_split' => $t['splits'] ? 1 : 0, 'tags' => $tags ?: null, 'created_at' => now()]);
+                    'is_split' => $t['splits'] ? 1 : 0, 'tags' => $tags ?: null, 'reviewed' => 0, 'created_at' => now()]);
                 foreach ($t['splits'] as $s) insert('splits', ['transaction_id' => $id, 'category_id' => Finance::categoryByPath($uid, preg_replace('/\/.*/', '', $s['category']), $catCache, $s['amount'] > 0 ? 1 : -1), 'amount' => $s['amount'], 'memo' => $s['memo'] ?: null]);
                 if ($t['transfer']) $pending[$id] = $t['transfer'];
             }

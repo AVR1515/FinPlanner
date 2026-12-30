@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS transactions (
   batch_id INTEGER,
   is_split INTEGER NOT NULL DEFAULT 0,
   tags VARCHAR(300),
+  reviewed INTEGER NOT NULL DEFAULT 1,
+  excluded INTEGER NOT NULL DEFAULT 0,
   created_at VARCHAR(25) NOT NULL
 );
 CREATE INDEX idx_tx_user_date ON transactions(user_id, date);
@@ -116,6 +118,7 @@ CREATE TABLE IF NOT EXISTS securities (
   name VARCHAR(120),
   type VARCHAR(20) NOT NULL DEFAULT 'stock',
   price BIGINT NOT NULL DEFAULT 0,
+  prev_price BIGINT NOT NULL DEFAULT 0,
   price_date VARCHAR(10)
 );
 CREATE TABLE IF NOT EXISTS investment_tx (

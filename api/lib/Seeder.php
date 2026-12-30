@@ -55,10 +55,12 @@ class Seeder {
         }
         q('UPDATE accounts SET opening_balance=? WHERE id=?', [cents(-218400 + 11800), $mort]);
 
+        q('UPDATE transactions SET reviewed=0 WHERE user_id=? AND transfer_id IS NULL AND date>=? AND id%3=0', [$uid, (clone $today)->modify('-30 days')->format('Y-m-d')]);
+        q('UPDATE transactions SET category_id=NULL WHERE id IN (SELECT id FROM transactions WHERE user_id=? AND reviewed=0 AND amount<0 AND transfer_id IS NULL ORDER BY date DESC LIMIT 5)', [$uid]);
         // Securities & holdings
         $sec = [];
         foreach ([['VTI', 'Vanguard Total Stock Market ETF', 'etf', 268.40], ['AAPL', 'Apple Inc.', 'stock', 232.15], ['MSFT', 'Microsoft Corp.', 'stock', 441.20], ['BND', 'Vanguard Total Bond ETF', 'etf', 72.30], ['VXUS', 'Vanguard Total Intl Stock ETF', 'etf', 62.85], ['FXAIX', 'Fidelity 500 Index Fund', 'fund', 198.10]] as [$s, $n, $t, $p])
-            $sec[$s] = insert('securities', ['user_id' => $uid, 'symbol' => $s, 'name' => $n, 'type' => $t, 'price' => cents($p), 'price_date' => $today->format('Y-m-d')]);
+            $sec[$s] = insert('securities', ['user_id' => $uid, 'symbol' => $s, 'name' => $n, 'type' => $t, 'price' => cents($p), 'prev_price' => cents($p * (1 + (mt_rand(-150, 150) / 10000))), 'price_date' => $today->format('Y-m-d')]);
         $buy = function ($acct, $s, $date, $qty, $price) use ($uid, $sec) {
             insert('investment_tx', ['user_id' => $uid, 'account_id' => $acct, 'security_id' => $sec[$s], 'date' => $date, 'action' => 'buy', 'quantity' => $qty, 'price' => cents($price), 'fees' => 0, 'amount' => cents($qty * $price)]);
         };

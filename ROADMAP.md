@@ -134,3 +134,11 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 - **Hito 3** — Patrimonio, Plan de gastos, Metas, Facturas, Planificación, Inversiones, Lista de seguimiento, Informes, Ajustes (importador con vista previa).
 - **Hito 4** — Cotizaciones automáticas (Stooq / Finnhub, cron diario) y reconciliación guiada con ajuste e historial.
 - **Siguiente** — Fase 14 (2FA, multi-moneda, recibos), pruebas automatizadas (Fase 15), cotizaciones automáticas, reconciliación.
+
+
+## Hito 5 — Paridad con Simplifi (completado)
+- Panel jerárquico de cuentas (Bancos / Inversiones / Activos / Pasivos) con subtotales, colapsable, filtra Transacciones.
+- Dashboard en widgets con **Personalizar** (mostrar/ocultar/ordenar): Salud financiera, Patrimonio (rango), Plan de gastos, Revisar transacciones, ingresos/gastos 6 meses, Inversiones, Movimientos del día, Puntaje de crédito, Alertas.
+- Transacciones: pestañas Todas/Gastos/Ingresos/Transferencias, recordatorios, filtros rápidos, grupos Pendientes/mes, revisada, excluir de informes, acciones masivas.
+- Nueva página **Gastos** con comparación contra el período anterior (mes/trimestre/año; categorías/beneficiarios/etiquetas).
+- Campana de notificaciones. Pendiente: "Preguntar a la IA" (requiere API key).
