@@ -207,3 +207,6 @@ Leyenda: ✅ hecho · 🚧 en progreso · ⬜ pendiente
 ## Hito 19 — Patrimonio histórico reconstruido
 - `Finance::networthHistory`: patrimonio semana a semana desde las transacciones (saldo inicial + movimientos + valor de inversiones), usado por Patrimonio, Dashboard y Salud financiera. Las capturas guardadas solo complementan.
 - Los pasivos restan el saldo real (una tarjeta a favor ya no cuenta como deuda). Panel de cuentas: nombres largos con elipsis.
+
+## Hito 20 — Pegar cuentas desde Simplifi
+- Centro de migración, paso 2: se pega la lista de cuentas del panel de Simplifi (con secciones y saldos); FinPlanner deduce el tipo, crea las cuentas que faltan (inversiones, préstamos…), ajusta los saldos al centavo y ofrece cerrar las que ya no aparecen. Probado con la lista real: patrimonio $13,072.69.

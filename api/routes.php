@@ -460,6 +460,20 @@ $r->post('/migration/balances', function () {
         if ($new !== (int)$a['opening_balance']) { q('UPDATE accounts SET opening_balance=? WHERE id=? AND user_id=?', [$new, $id, $u]); $n++; } }
     Finance::snapshot($u); return ['ok' => true, 'adjusted' => $n];
 });
+$r->post('/migration/accounts', function () {
+    $u = uid(); $items = (array)(body()['items'] ?? []); $types = ['checking', 'savings', 'credit', 'cash', 'investment', 'retirement', 'asset', 'loan', 'mortgage', 'liability'];
+    $norm = fn($x) => trim(preg_replace('/\s+/u', ' ', str_replace(["\xC2\xA0", '®', '™'], [' ', '', ''], mb_strtolower((string)$x))));
+    $accts = Finance::balances($u); $created = 0; $adjusted = 0; $same = 0; $matched = [];
+    foreach ($items as $it) {
+        $name = trim((string)($it['name'] ?? '')); if ($name === '' || !isset($it['balance'])) continue; $target = (int)$it['balance']; $type = in_array($it['type'] ?? '', $types, true) ? $it['type'] : 'checking';
+        $n = $norm($name); $trunc = preg_match('/(…|\.\.\.)$/u', $n); $n = $trunc ? $norm(preg_replace('/(…|\.\.\.)$/u', '', $n)) : $n; $hit = null;
+        foreach ($accts as $a) { $an = $norm($a['name']); if ($an === $n || ($trunc && str_starts_with($an, $n))) { $hit = $a; break; } }
+        if ($hit) { $matched[$hit['id']] = 1; $new = (int)$hit['opening_balance'] + ($target - (int)$hit['balance']); if ($new !== (int)$hit['opening_balance']) { q('UPDATE accounts SET opening_balance=? WHERE id=? AND user_id=?', [$new, $hit['id'], $u]); $adjusted++; } else $same++; }
+        else { $name = trim(preg_replace('/(…|\.\.\.)$/u', '', $name)); insert('accounts', ['user_id' => $u, 'name' => $name, 'type' => $type, 'currency' => 'USD', 'opening_balance' => $target, 'created_at' => now()]); $created++; }
+    }
+    $closed = 0; if (!empty(body()['close_missing'])) foreach ($accts as $a) if (!isset($matched[$a['id']]) && !$a['closed']) { q('UPDATE accounts SET closed=1 WHERE id=? AND user_id=?', [$a['id'], $u]); $closed++; }
+    Finance::snapshot($u); $nw = Finance::networth($u); return ['ok' => true, 'closed' => $closed, 'created' => $created, 'adjusted' => $adjusted, 'unchanged' => $same, 'net' => $nw['net']];
+});
 $r->post('/migration/budget', function () {
     $u = uid(); $months = max(1, min(12, (int)(body()['months'] ?? 6))); $to = date('Y-m-t', strtotime('first day of last month')); $from = date('Y-m-01', strtotime("$to -" . ($months - 1) . ' months'));
     $have = array_column(all("SELECT category_id FROM budgets WHERE user_id=? AND month='default'", [$u]), 'category_id', 'category_id'); $cats = Reports::categoryTree($u); $made = 0; $total = 0;
