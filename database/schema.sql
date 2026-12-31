@@ -242,6 +242,7 @@ CREATE TABLE IF NOT EXISTS bank_connections (
   error VARCHAR(300),
   label VARCHAR(190),
   ignored {TEXT},
+  sync_cursor {TEXT},
   created_at VARCHAR(25) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS import_batches (

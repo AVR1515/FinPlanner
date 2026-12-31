@@ -46,6 +46,7 @@ function migrate(PDO $pdo): void {
     try { $pdo->query('SELECT id FROM health_log LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE health_log (id ' . ($mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT') . ', user_id INTEGER NOT NULL, date VARCHAR(10) NOT NULL, score INTEGER NOT NULL, control INTEGER NOT NULL, growth INTEGER NOT NULL, resilience INTEGER NOT NULL)'); }
     $pk = $mysql ? 'INTEGER AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT'; $tx = $mysql ? 'LONGTEXT' : 'TEXT';
     try { $pdo->query('SELECT frequency FROM report_schedules LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE report_schedules (id ' . $pk . ', user_id INTEGER NOT NULL, name VARCHAR(160) NOT NULL, source VARCHAR(10) NOT NULL DEFAULT \'summary\', saved_id INTEGER, frequency VARCHAR(10) NOT NULL DEFAULT \'monthly\', dow INTEGER NOT NULL DEFAULT 1, dom INTEGER NOT NULL DEFAULT 1, recipients ' . $tx . ', attach_pdf INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1, last_sent VARCHAR(10), last_status VARCHAR(200), created_at VARCHAR(25) NOT NULL)'); $pdo->exec('CREATE INDEX idx_rsched_user ON report_schedules(user_id)'); }
+    try { $pdo->query('SELECT sync_cursor FROM bank_connections LIMIT 1'); } catch (Throwable $e) { $pdo->exec('ALTER TABLE bank_connections ADD COLUMN sync_cursor ' . $tx); }
     try { $pdo->query('SELECT token_hash FROM password_resets LIMIT 1'); } catch (Throwable $e) { $pdo->exec('CREATE TABLE password_resets (id ' . $pk . ', user_id INTEGER NOT NULL, token_hash VARCHAR(64) NOT NULL, ip VARCHAR(45), expires_at VARCHAR(19) NOT NULL, created_at VARCHAR(19) NOT NULL)'); $pdo->exec('CREATE INDEX idx_pwreset_hash ON password_resets(token_hash)'); }
     try { $pdo->query('SELECT private_for FROM accounts LIMIT 1'); } catch (Throwable $e) { $pdo->exec('ALTER TABLE accounts ADD COLUMN private_for INTEGER'); }
     try { $pdo->query('SELECT paid_by FROM split_expenses LIMIT 1'); } catch (Throwable $e) {
@@ -120,7 +121,7 @@ function insert(string $table, array $data): int {
 }
 function now(): string { return gmdate('Y-m-d H:i:s'); }
 
-class ApiError extends Exception { public function __construct(string $m, public int $status = 400) { parent::__construct($m); } }
+class ApiError extends Exception { public ?string $plaidCode = null; public function __construct(string $m, public int $status = 400) { parent::__construct($m); } }
 
 /** Content-Security-Policy estricta: sin scripts ni estilos externos; solo estilos en línea (atributos style). */
 function cspHeader(): string { return "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"; }
@@ -168,7 +169,7 @@ function household(?int $actor = null): array {
     return $cache[$actor] = $m ? ['owner' => (int)$m['owner_id'], 'role' => $m['role']] : ['owner' => $actor, 'role' => 'admin'];
 }
 /** Rutas que solo puede usar el administrador del hogar (conexiones, respaldos, accesos, IA, migración…). */
-const ADMIN_ONLY = '#^/(share|connections|backup|data/|migration|household|report-schedules|ai/(settings|test)|quotes/settings|import/batches|sync)#';
+const ADMIN_ONLY = '#^/(share|connections|backup|data/|migration|household|report-schedules|ai/(settings|test)|quotes/settings|plaid|import/batches|sync)#';
 /** Dueño de los datos con los que trabaja esta sesión; además aplica el rol (visor: solo lectura; editor: sin funciones de administración). */
 function uid(): int {
     $h = household(); if ($h['role'] === 'admin') return $h['owner'];

@@ -48,3 +48,12 @@ location /api/ { try_files $uri /api/index.php?$query_string; }
 location ^~ /s/ { try_files /share.html =404; }
 add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 ```
+
+## Correo (recuperación de contraseña e informes)
+- Se envía con `mail()` de PHP: en hosting compartido suele funcionar; en un VPS necesitas un MTA (postfix/msmtp). Define `FP_BASE_URL=https://tu-dominio.com` (o el ajuste `base_url`) para que los enlaces apunten a tu sitio.
+- Prueba: pide «¿Olvidaste tu contraseña?» con tu correo y revisa también el spam. Si no llega, el servidor no está enviando correo.
+- Para emergencias sin correo: `php api/tools/reset-password.php`.
+
+## Bancos: Plaid (opcional)
+- Crea cuenta en dashboard.plaid.com, copia `client_id` y `secret` (Sandbox para probar), actívalos en Ajustes → Conexiones bancarias y activa «Hosted Link» en el panel de Plaid. Para bancos reales hay que pedir acceso a Producción (Plaid lo aprueba y puede cobrar por conexión).
+- SimpleFIN sigue disponible; puedes usar ambos.

@@ -356,3 +356,9 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 ## Hito 51 — Recuperación de contraseña por correo
 - «¿Olvidaste tu contraseña?» en el inicio de sesión → enlace por correo (token de 64 caracteres, solo se guarda su hash, vale 1 hora, un solo uso). Al cambiarla se cierran todas las sesiones. Respuesta idéntica exista o no el correo, y límites por IP y por cuenta.
 - La URL de los enlaces sale de `FP_BASE_URL` / ajuste `base_url` (o del host de la petición). Pruebas: `FP_MAIL_FILE` escribe los correos a un archivo en lugar de enviarlos.
+
+## Hito 52 — Varios proveedores bancarios (SimpleFIN + Plaid)
+- Nuevo motor común `api/lib/Banks.php` (vincular cuentas, importar, deduplicar, cursor, modificados/eliminados) y proveedores intercambiables: `SimpleFin` y `Plaid`. Agregar otro (p. ej. MX, Teller) = una clase con `KEY/NAME/PREFIX/fetch()`.
+- Plaid con «Hosted Link» (sin scripts externos, CSP intacta): claves propias del usuario (secret cifrado, nunca se devuelve), Sandbox/Producción, conexión en una página de Plaid, sincronización incremental con `transactions/sync`, reconexión en modo actualización, y revocación del acceso al desconectar.
+- Ajustes → Conexiones bancarias muestra ambos proveedores y cada conexión con su etiqueta. Se pueden usar a la vez. Pruebas con un Plaid simulado (`tests/mock_plaid.php`).
+- Nota: el código de Plaid está probado contra un simulador, no contra Plaid real (se necesitan claves). Empieza en Sandbox.

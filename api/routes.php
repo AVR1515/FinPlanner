@@ -752,7 +752,7 @@ $r->post('/sync/all', function () {
     $u = uid(); $auto = !empty(inp('auto')); $res = ['connections' => 0, 'synced' => 0, 'skipped' => 0, 'transactions_new' => 0, 'accounts_new' => 0, 'errors' => [], 'quotes_updated' => 0];
     foreach (all("SELECT id, last_sync FROM bank_connections WHERE user_id=? AND status<>'pending'", [$u]) as $c) {
         $res['connections']++; if ($auto && $c['last_sync'] && strtotime($c['last_sync']) > time() - 900) { $res['skipped']++; continue; }
-        try { $x = SimpleFin::sync($u, (int)$c['id']); $res['synced']++; $res['transactions_new'] += (int)($x['transactions_new'] ?? 0); $res['accounts_new'] += (int)($x['accounts_new'] ?? 0); } catch (Throwable $e) { $res['errors'][] = $e->getMessage(); }
+        try { $x = Banks::sync($u, (int)$c['id']); $res['synced']++; $res['transactions_new'] += (int)($x['transactions_new'] ?? 0); $res['accounts_new'] += (int)($x['accounts_new'] ?? 0); } catch (Throwable $e) { $res['errors'][] = $e->getMessage(); }
     }
     if (!$auto || $res['synced'] || !$res['connections']) { try { if (all('SELECT 1 FROM securities WHERE user_id=? LIMIT 1', [$u]) || all('SELECT 1 FROM watchlist WHERE user_id=? LIMIT 1', [$u])) $res['quotes_updated'] = (int)(Quotes::refresh($u)['updated'] ?? 0); } catch (Throwable $e) { $res['errors'][] = 'Cotizaciones: ' . $e->getMessage(); } }
     if ($res['synced']) Finance::snapshot($u); return $res + ['last_sync' => now()];
@@ -763,11 +763,25 @@ $r->post('/connections/simplefin', function () {
     $id = insert('bank_connections', ['user_id' => $u, 'provider' => 'simplefin', 'access_enc' => encryptSecret($url), 'status' => 'pending', 'created_at' => now()]);
     try { return SimpleFin::preview($u, $id); } catch (Throwable $e) { q('DELETE FROM bank_connections WHERE id=?', [$id]); throw $e; }
 });
+/** Proveedores disponibles y su estado. */
+$r->get('/connections/providers', fn() => Banks::catalog(uid()));
+/** Claves de Plaid (cada quien usa las suyas; el secret se guarda cifrado y nunca se devuelve). */
+$r->get('/plaid/settings', fn() => Plaid::status(uid()));
+$r->put('/plaid/settings', function () { Plaid::save(uid(), (string)inp('client_id'), inp('secret') !== null ? (string)inp('secret') : null, (string)inp('env', 'sandbox')); return Plaid::status(uid()); });
+$r->delete('/plaid/settings', function () { Plaid::clear(uid()); return ['ok' => true]; });
+/** Plaid: 1) start devuelve la URL de Plaid para elegir el banco; 2) finish se consulta hasta que el usuario termina. */
+$r->post('/connections/plaid/start', fn() => Plaid::start(uid(), null));
+$r->post('/connections/{id}/plaid/start', fn($p) => Plaid::start(uid(), (int)$p['id']));
+$r->post('/connections/{id}/plaid/finish', function ($p) {
+    $u = uid(); $id = (int)$p['id']; $first = (string)val('SELECT status FROM bank_connections WHERE id=? AND user_id=?', [$id, $u]) === 'pending'; $f = Plaid::finish($u, $id);
+    if ($f['status'] !== 'done') return $f;
+    return $first ? ['status' => 'done', 'preview' => Banks::preview($u, $id)] : ['status' => 'done', 'sync' => Banks::sync($u, $id)];
+});
 $r->get('/connections/{id}/accounts', fn($p) => SimpleFin::preview(uid(), (int)$p['id']));
 $r->post('/connections/{id}/links', function ($p) { $u = uid(); $first = (string)val('SELECT status FROM bank_connections WHERE id=? AND user_id=?', [(int)$p['id'], $u]) === 'pending'; SimpleFin::applyLinks($u, (int)$p['id'], (array)inp('links', [])); return SimpleFin::sync($u, (int)$p['id'], $first); });
-$r->post('/connections/{id}/reconnect', function ($p) { $u = uid(); if (!one('SELECT id FROM bank_connections WHERE id=? AND user_id=?', [(int)$p['id'], $u])) throw new ApiError('Conexión no encontrada', 404); $url = SimpleFin::claim((string)inp('token')); q('UPDATE bank_connections SET access_enc=?, status=?, error=NULL WHERE id=?', [encryptSecret($url), 'active', (int)$p['id']]); return SimpleFin::sync($u, (int)$p['id']); });
-$r->post('/connections/{id}/sync', fn($p) => SimpleFin::sync(uid(), (int)$p['id']));
-$r->delete('/connections/{id}', function ($p) { $u = uid(); q('UPDATE accounts SET connection_id=NULL WHERE user_id=? AND connection_id=?', [$u, $p['id']]); q('DELETE FROM bank_connections WHERE id=? AND user_id=?', [$p['id'], $u]); return ['ok' => true]; });
+$r->post('/connections/{id}/reconnect', function ($p) { $u = uid(); if (val('SELECT provider FROM bank_connections WHERE id=? AND user_id=?', [(int)$p['id'], $u]) !== 'simplefin') throw new ApiError('Esta conexión se reconecta desde su propio botón', 400); if (!one('SELECT id FROM bank_connections WHERE id=? AND user_id=?', [(int)$p['id'], $u])) throw new ApiError('Conexión no encontrada', 404); $url = SimpleFin::claim((string)inp('token')); q('UPDATE bank_connections SET access_enc=?, status=?, error=NULL WHERE id=?', [encryptSecret($url), 'active', (int)$p['id']]); return SimpleFin::sync($u, (int)$p['id']); });
+$r->post('/connections/{id}/sync', fn($p) => Banks::sync(uid(), (int)$p['id']));
+$r->delete('/connections/{id}', function ($p) { $u = uid(); if (($cx = one('SELECT * FROM bank_connections WHERE id=? AND user_id=?', [$p['id'], $u])) && $cx['provider'] === 'plaid') Plaid::revoke($cx); q('UPDATE accounts SET connection_id=NULL WHERE user_id=? AND connection_id=?', [$u, $p['id']]); q('DELETE FROM bank_connections WHERE id=? AND user_id=?', [$p['id'], $u]); return ['ok' => true]; });
 
 // ---------- Quotes ----------
 $r->get('/quotes/settings', function () { $s = json_decode((string)val('SELECT settings FROM users WHERE id=?', [uid()]) ?: '{}', true) ?: []; return ['provider' => $s['quote_provider'] ?? 'stooq', 'has_key' => !empty($s['quote_key']), 'providers' => Quotes::PROVIDERS]; });
