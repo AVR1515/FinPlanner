@@ -1,0 +1,5 @@
+.git
+storage/*.sqlite*
+storage/app.key
+tests
+node_modules

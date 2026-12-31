@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: finplanner
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: FP_APP_KEY
+        generateValue: true
