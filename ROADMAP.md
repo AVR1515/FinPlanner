@@ -339,3 +339,6 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 ## Hito 47 — Recorrido guiado
 - La primera vez que alguien entra, un recorrido de 11 pasos resalta Dashboard, Transacciones, Plan de gastos, Metas/Facturas, Planificación, Informes, el «+», el buscador y el menú de cuenta, y termina con atajos para empezar (importar, añadir cuenta, conectar banco o cargar el ejemplo).
 - Se puede omitir, navegar con teclado y repetir desde el menú de la inicial o la paleta de comandos. Queda guardado en la cuenta (`tour_done`).
+
+## Hito 48 — Fusionar comercios
+- Ajustes → Comercios: detecta nombres distintos del mismo lugar (Wal-mart / Walmart / «Purchase Wal-mart Super…»), los agrupa con casillas por variante y un nombre final editable; «Unir» renombra los movimientos conservando el nombre original, con «Recordar» crea una regla para los próximos cargos, y se puede deshacer. «Unir a mano» con búsqueda para el resto. API `/merchants*`.

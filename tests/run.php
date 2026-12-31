@@ -176,6 +176,18 @@ call('DELETE', '/transactions/' . $itx['id']); [, $nw3] = call('GET', '/networth
 
 [$cpw, ] = call('POST', '/auth/password', ['current' => 'password123', 'new' => 'otraClave456']); [$still] = call('GET', '/bootstrap'); t('cambiar contraseña mantiene abierta la sesión actual', $cpw === 200 && $still === 200, "$cpw/$still");
 [$cpw2] = call('POST', '/auth/password', ['current' => 'password123', 'new' => 'otraClave789']); t('la contraseña anterior ya no sirve', $cpw2 === 400, (string)$cpw2); call('POST', '/auth/password', ['current' => 'otraClave456', 'new' => 'password123']);
+// ---- Comercios: fusionar nombres parecidos ----
+[, $mca] = call('POST', '/accounts', ['name' => 'Merch Acct', 'type' => 'checking']);
+foreach (['STARBUCKS #1234 SEATTLE', 'Starbucks Store 98', 'SQ *Starbucks', 'Starbucks Store 98', 'Panadería Única Uno'] as $i => $pn) call('POST', '/transactions', ['account_id' => $mca['id'], 'date' => date('Y-m-d'), 'amount' => -(500 + $i), 'payee' => $pn, 'no_rules' => 1]);
+[, $msug] = call('GET', '/merchants/suggest'); $sg = null; foreach ($msug as $g) if ($g['key'] === 'starbucks') $sg = $g;
+t('comercios: sugiere unir las variantes de Starbucks', $sg && count($sg['variants']) === 3 && $sg['count'] === 4, json_encode($sg));
+[, $mm] = call('POST', '/merchants/merge', ['name' => 'Starbucks', 'payees' => array_column($sg['variants'], 'payee'), 'pattern' => 'starbucks']);
+t('comercios: unir renombra los movimientos y crea la regla', $mm['updated'] === 4 && ($mm['rule']['created'] ?? false), json_encode([$mm['updated'], $mm['rule']]));
+[, $mtx] = call('GET', '/transactions?q=Starbucks&limit=20'); $rows = $mtx['rows'] ?? $mtx['transactions'] ?? $mtx; $okn = 0; foreach ($rows as $rw) if ($rw['payee'] === 'Starbucks' && $rw['original_payee']) $okn++;
+t('comercios: conserva el nombre original', $okn === 4 || $okn === 3, (string)$okn);
+[, $mcr] = call('POST', '/transactions', ['account_id' => $mca['id'], 'date' => date('Y-m-d'), 'amount' => -700, 'payee' => 'STARBUCKS #77 PORTLAND']); [, $mcg] = call('GET', '/transactions/' . $mcr['id']); t('comercios: la regla limpia los próximos cargos', ($mcg['payee'] ?? '') === 'Starbucks', json_encode($mcg ?? $mcr));
+call('POST', '/merchants/undo', ['items' => $mm['undo'], 'rule_id' => $mm['rule']['id']]); [, $msug2] = call('GET', '/merchants/suggest'); $back = false; foreach ($msug2 as $g) if ($g['key'] === 'starbucks') $back = true; t('comercios: deshacer restaura los nombres', $back);
+[$mc400] = call('POST', '/merchants/merge', ['name' => 'X', 'payees' => ['a']]); t('comercios: rechaza nombres muy cortos', $mc400 === 400, (string)$mc400);
 [, $oa] = call('POST', '/accounts', ['name' => 'Offline Acct', 'type' => 'checking']); $ob = ['account_id' => $oa['id'], 'date' => date('Y-m-d'), 'amount' => -1234, 'payee' => 'Capturada offline', 'client_id' => 'abc-123', 'no_rules' => 1];
 [, $o1] = call('POST', '/transactions', $ob); [, $o2] = call('POST', '/transactions', $ob); [, $oc] = call('GET', '/transactions?q=' . urlencode('Capturada offline'));
 t('sin conexión: reenviar con el mismo client_id no duplica la transacción', $o1['id'] === $o2['id'] && !empty($o2['duplicate']) && count($oc['rows']) === 1, json_encode([$o1, $o2, count($oc['rows'])]));

@@ -217,6 +217,11 @@ function dupGroups(int $u): array {
     }
     usort($groups, fn($a, $b) => strcmp($b['rows'][0]['date'], $a['rows'][0]['date'])); return $groups;
 }
+// ---------- Comercios: fusionar nombres distintos del mismo lugar ----------
+$r->get('/merchants/suggest', fn() => Merchants::suggest(uid()));
+$r->get('/merchants', fn() => Merchants::list(uid(), trim((string)($_GET['q'] ?? ''))));
+$r->post('/merchants/merge', fn() => Merchants::merge(uid(), (string)inp('name'), (array)(body()['payees'] ?? []), (string)inp('pattern')));
+$r->post('/merchants/undo', fn() => Merchants::undo(uid(), (array)(body()['items'] ?? []), inp('rule_id') ? (int)inp('rule_id') : null));
 $r->get('/duplicates', function () { $g = dupGroups(uid()); return ['count' => count($g), 'groups' => array_slice($g, 0, 200)]; });
 $r->post('/duplicates/merge', function () {
     $u = uid(); $b = body(); $keep = one('SELECT * FROM transactions WHERE id=? AND user_id=?', [(int)($b['keep'] ?? 0), $u]); if (!$keep) throw new ApiError('Transacción a conservar inválida'); $n = 0;

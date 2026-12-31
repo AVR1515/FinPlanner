@@ -386,3 +386,8 @@ body[data-role="editor"] #refresh { display: none !important; }
 .tour-dots { display: flex; gap: 5px; margin-bottom: 12px; } .tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong, var(--border)); } .tour-dots i.on { background: var(--accent, #4f46e5); width: 16px; border-radius: 4px; }
 .tour-btns { display: flex; gap: 8px; align-items: center; } .tour-go { display: grid; gap: 6px; margin-bottom: 12px; } .tour-go a { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-weight: 500; text-decoration: none; } .tour-go a:hover { background: var(--surface-2); }
 
+
+.mg { display: grid; gap: 0; } #sugs .mg { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 12px; } #sugs .mg:last-child { margin-bottom: 0; }
+.mg-head { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; } .mg-name { max-width: 260px; font-weight: 600; }
+.mg-v { display: flex; gap: 10px; align-items: center; padding: 7px 4px; border-top: 1px solid var(--border); cursor: pointer; min-width: 0; } .mg-v:first-of-type { border-top: 0; }
+.mg-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; } .mg-rule { display: flex; gap: 8px; align-items: center; font-size: 13px; }
