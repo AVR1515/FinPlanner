@@ -374,3 +374,6 @@ body[data-role="editor"] #refresh { display: none !important; }
 @media (max-width: 980px) { .rb { grid-template-columns: minmax(0, 1fr); } }
 
 @media (max-width: 600px) { .topbar .search { display: none; } }
+
+.fp-menu hr { border: 0; border-top: 1px solid var(--border); margin: 6px 0; } .fp-menu .kb { margin-left: auto; font: 600 11px/1 inherit; color: var(--text-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 3px 5px; }
+.topbar .search { margin-right: auto; } .topbar .spacer { display: none; } .topbar { gap: 8px; }

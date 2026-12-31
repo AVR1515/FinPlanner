@@ -328,3 +328,7 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Pruebas de integración entre áreas (gasto → saldo, patrimonio, plan y dashboard; traspasos; borrado que revierte).
 - Corregidos: enlace roto del flujo proyectado, ícono faltante, error al registrar excepciones en modo depuración.
 - Cambiar la contraseña cierra las demás sesiones; nueva herramienta `api/tools/reset-password.php`; guía `docs/DEPLOY.md`.
+
+## Hito 45 — Barra superior más limpia
+- Barra: buscador, notificaciones, «+» (nueva transacción, entrada rápida, importar, preguntar a la IA) y menú de cuenta.
+- Menú de cuenta: ajustes, modo claro/oscuro, actualizar cuentas conectadas, IA, datos y respaldo, ayuda y atajos, cerrar sesión.
