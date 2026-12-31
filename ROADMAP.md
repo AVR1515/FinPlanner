@@ -332,3 +332,6 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 ## Hito 45 — Barra superior más limpia
 - Barra: buscador, notificaciones, «+» (nueva transacción, entrada rápida, importar, preguntar a la IA) y menú de cuenta.
 - Menú de cuenta: ajustes, modo claro/oscuro, actualizar cuentas conectadas, IA, datos y respaldo, ayuda y atajos, cerrar sesión.
+
+## Hito 46 — Actualización automática
+- Al abrir la app (y al volver a ella tras estar en segundo plano) se actualizan solas las cuentas conectadas y las cotizaciones, como máximo cada 15 minutos. Un halo pulsante en tu inicial indica que está sincronizando; solo avisa si llegan movimientos nuevos.

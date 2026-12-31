@@ -98,18 +98,20 @@ function renderShell() {
   $('#quick').onclick = () => openQuick(() => route());
   const ago = (iso) => { if (!iso) return 'nunca'; const s = (Date.now() - new Date(iso.replace(' ', 'T') + (iso.includes('Z') || iso.includes('+') ? '' : 'Z')).getTime()) / 1000; return s < 90 ? 'hace un momento' : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : `hace ${Math.round(s / 86400)} d`; };
   const doSync = async (auto) => {
-    const b = $('#refresh'); if (!b || b.disabled) return; if (!navigator.onLine) { if (!auto) toast('Sin conexión: no se pueden actualizar las cuentas ahora', 'error'); return; } b.disabled = true; b.classList.add('spinning');
+    const b = $('#refresh'); if (!b || b.disabled) return; if (!navigator.onLine) { if (!auto) toast('Sin conexión: no se pueden actualizar las cuentas ahora', 'error'); return; } b.disabled = true; b.classList.add('spinning'); $('#avatar')?.classList.add('syncing'); if (auto) localStorage.fp_auto_sync = String(Date.now());
     try {
       const r = await post('/sync/all', { auto: auto ? 1 : 0 });
       if (r.errors.length && !auto) toast(r.errors[0], 'error'); else if (!auto) toast(r.connections ? (r.transactions_new ? `Actualizado: +${r.transactions_new} transacciones nuevas` : 'Todo al día, sin movimientos nuevos') : 'Vista actualizada. Conecta tu banco en Ajustes → Conexiones bancarias para traer movimientos automáticamente.');
       if (r.transactions_new || r.accounts_new || r.quotes_updated || !auto) { await refreshState(); route(); }
       b.title = `Actualizar cuentas conectadas · última: ${ago(r.last_sync)}`;
     } catch (e) { if (!auto) toast(e.message, 'error'); }
-    b.disabled = false; b.classList.remove('spinning');
+    b.disabled = false; b.classList.remove('spinning'); $('#avatar')?.classList.remove('syncing');
   };
+  const autoSync = () => { if (state.household && state.household.role !== 'admin') return; if (Date.now() - Number(localStorage.fp_auto_sync || 0) < 900000) return; doSync(true); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync(); });
   $('#refresh').onclick = () => doSync(false);
   if (!state.household || state.household.role === 'admin') { const td = new Date().toISOString().slice(0, 10); if (localStorage.fp_rs_run !== td) { localStorage.fp_rs_run = td; post('/report-schedules/run-due').catch(() => {}); } }
-  if (!state.household || state.household.role === 'admin') get('/sync/status').then((s) => { $('#refresh').title = `Actualizar cuentas conectadas · última: ${ago(s.last_sync)}`; if (s.connections) doSync(true); }).catch(() => {});
+  if (!state.household || state.household.role === 'admin') get('/sync/status').then((s) => { $('#refresh').title = `Actualizar cuentas conectadas · última: ${ago(s.last_sync)}`; autoSync(); }).catch(() => {});
   $('#gsearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') location.hash = '#/transactions?q=' + encodeURIComponent(e.target.value); });
   const setIcon = () => { $('#theme').innerHTML = icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon'); }; setIcon();
   $('#theme').onclick = async () => {

@@ -706,7 +706,7 @@ $r->post('/sync/all', function () {
         $res['connections']++; if ($auto && $c['last_sync'] && strtotime($c['last_sync']) > time() - 900) { $res['skipped']++; continue; }
         try { $x = SimpleFin::sync($u, (int)$c['id']); $res['synced']++; $res['transactions_new'] += (int)($x['transactions_new'] ?? 0); $res['accounts_new'] += (int)($x['accounts_new'] ?? 0); } catch (Throwable $e) { $res['errors'][] = $e->getMessage(); }
     }
-    if (!$auto || $res['synced']) { try { if (all('SELECT 1 FROM securities WHERE user_id=? LIMIT 1', [$u]) || all('SELECT 1 FROM watchlist WHERE user_id=? LIMIT 1', [$u])) $res['quotes_updated'] = (int)(Quotes::refresh($u)['updated'] ?? 0); } catch (Throwable $e) { $res['errors'][] = 'Cotizaciones: ' . $e->getMessage(); } }
+    if (!$auto || $res['synced'] || !$res['connections']) { try { if (all('SELECT 1 FROM securities WHERE user_id=? LIMIT 1', [$u]) || all('SELECT 1 FROM watchlist WHERE user_id=? LIMIT 1', [$u])) $res['quotes_updated'] = (int)(Quotes::refresh($u)['updated'] ?? 0); } catch (Throwable $e) { $res['errors'][] = 'Cotizaciones: ' . $e->getMessage(); } }
     if ($res['synced']) Finance::snapshot($u); return $res + ['last_sync' => now()];
 });
 $r->get('/connections', fn() => array_map(function ($c) { $c['accounts'] = (int)val('SELECT COUNT(*) FROM accounts WHERE connection_id=?', [$c['id']]); return $c; }, all('SELECT id, provider, status, last_sync, error, label, created_at FROM bank_connections WHERE user_id=?', [uid()])));
