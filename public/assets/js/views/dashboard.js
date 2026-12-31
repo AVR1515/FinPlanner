@@ -13,7 +13,7 @@ const PRESETS = { 'Completo': DEFAULT_ORDER, 'Esencial': ['networth', 'recent', 
 const cfg = () => { const c = state.settings.dashboard || {}; const order = [...(c.order || []).filter((k) => WIDGETS[k]), ...DEFAULT_ORDER.filter((k) => !(c.order || []).includes(k))]; return { order, hidden: c.hidden || [] }; };
 
 export async function render(el) {
-  if (!state.accounts.length) return welcome(el);
+  if (!state.accounts.length && localStorage.fp_skip_welcome !== '1') return welcome(el);
   const day = new Date().toISOString().slice(0, 10); if (localStorage.fp_last_day !== day) { if (localStorage.fp_last_day) localStorage.fp_prev_day = localStorage.fp_last_day; localStorage.fp_last_day = day; }
   const [d, H] = await Promise.all([get('/dashboard'), get('/insights/home?since=' + (localStorage.fp_prev_day || '')).catch(() => null)]); const range = { v: 'ytd' };
   const head = (t, link, sub) => `<div class="card-head"><div><h2>${t}</h2>${sub ? `<div class="muted" style="font-size:12.5px">${sub}</div>` : ''}</div>${link ? `<a href="${link[0]}">${link[1]}</a>` : ''}</div>`;
@@ -55,6 +55,7 @@ export async function render(el) {
     bindNw();
     if (!focus) bindAccountsPanel(el, (id) => { location.hash = id ? '#/transactions?account_id=' + id : '#/transactions'; });
     el.querySelectorAll('[data-bpg]').forEach((b) => (b.onclick = () => { sessionStorage.fp_bpg = b.dataset.bpg; draw(); }));
+    if (!state.accounts.length) { const bn = document.createElement('div'); bn.className = 'alert info'; bn.style.cssText = 'margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap'; bn.innerHTML = `${icon('info', 'sm')}<span class="grow">Aún no hay datos. Importa, conecta tu banco o carga el ejemplo cuando quieras.</span><a class="btn sm" href="#" id="showw">Ver opciones</a>`; el.prepend(bn); bn.querySelector('#showw').onclick = (e) => { e.preventDefault(); localStorage.removeItem('fp_skip_welcome'); window.fpReload(); }; }
     el.querySelector('#custom').onclick = customize; el.querySelector('#focus').onclick = () => { localStorage.fp_focus = focus ? '0' : '1'; draw(); };
     el.querySelector('#credit-edit')?.addEventListener('click', creditForm);
   };
@@ -81,6 +82,7 @@ function welcome(el) {
     <div class="grid g3"><div class="card pad"><div class="ico-badge">${icon('upload')}</div><h2 style="margin:12px 0 4px">Importar desde Quicken</h2><p class="sub">Sube tus archivos QIF, QFX/OFX o CSV y conserva todo tu historial.</p><a class="btn primary" style="margin-top:14px" href="#/settings/import">Importar datos</a></div>
     <div class="card pad"><div class="ico-badge">${icon('link')}</div><h2 style="margin:12px 0 4px">Conectar tu banco</h2><p class="sub">Sincroniza saldos y transacciones automáticamente con SimpleFIN Bridge.</p><a class="btn" style="margin-top:14px" href="#/settings/connections">Conectar banco</a></div>
     <div class="card pad"><div class="ico-badge">${icon('sparkles')}</div><h2 style="margin:12px 0 4px">Explorar con datos de ejemplo</h2><p class="sub">Carga un año de datos ficticios para probar todas las funciones.</p><button class="btn" id="demo" style="margin-top:14px">Cargar ejemplo</button></div></div>
-    <div style="margin-top:18px"><a href="#/accounts">O añade tu primera cuenta manualmente →</a></div>`;
+    <div style="margin-top:18px;display:flex;gap:18px;flex-wrap:wrap"><a href="#/accounts">O añade tu primera cuenta manualmente →</a><a href="#" id="skipw">Ver el dashboard vacío por ahora →</a></div>`;
+  el.querySelector('#skipw').onclick = (e) => { e.preventDefault(); localStorage.fp_skip_welcome = '1'; window.fpReload(); };
   el.querySelector('#demo').onclick = async () => { try { await post('/demo/load'); toast('Datos de ejemplo cargados'); window.fpReload(); } catch (e) { toast(e.message, 'error'); } };
 }
