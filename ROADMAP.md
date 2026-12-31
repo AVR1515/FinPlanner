@@ -362,3 +362,7 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 - Plaid con «Hosted Link» (sin scripts externos, CSP intacta): claves propias del usuario (secret cifrado, nunca se devuelve), Sandbox/Producción, conexión en una página de Plaid, sincronización incremental con `transactions/sync`, reconexión en modo actualización, y revocación del acceso al desconectar.
 - Ajustes → Conexiones bancarias muestra ambos proveedores y cada conexión con su etiqueta. Se pueden usar a la vez. Pruebas con un Plaid simulado (`tests/mock_plaid.php`).
 - Nota: el código de Plaid está probado contra un simulador, no contra Plaid real (se necesitan claves). Empieza en Sandbox.
+
+## Cierre del proyecto (por ahora)
+- Documentación de traspaso: `docs/ARCHITECTURE.md` (mapa, convenciones, trampas, pendientes), `CLAUDE.md` (reglas de trabajo), README y DEPLOY actualizados. Estado: 187 pruebas automáticas pasando en SQLite (y MariaDB); instancia de prueba en Render.
+- Pendiente de verificar en un servidor real: correo `mail()`, bancos reales (SimpleFIN/Plaid), passkeys/PWA (HTTPS), restauración de respaldo. Ideas futuras en `docs/ARCHITECTURE.md` §10.

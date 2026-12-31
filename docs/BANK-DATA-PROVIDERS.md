@@ -26,3 +26,6 @@
 4. La app deduplica por `external_id` y aplica reglas de categorización.
 
 Fuentes: bridge.simplefin.org, simplefin.org/protocol.html, openbankingtracker.com, startupik.com.
+
+## Estado actual (actualización)
+Implementados: **SimpleFIN** y **Plaid** (Hosted Link, claves propias; probado solo con simulador) sobre el motor común `api/lib/Banks.php`. La «capa de abstracción» descrita arriba existe: ver `docs/ARCHITECTURE.md` §5 para añadir Teller u otros.
