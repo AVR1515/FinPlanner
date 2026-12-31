@@ -86,7 +86,7 @@ $r->post('/auth/password', function () {
 });
 $r->put('/settings', function () {
     $u = actorId(); $cur = json_decode(val('SELECT settings FROM users WHERE id=?', [$u]) ?: '{}', true) ?: [];
-    $new = array_merge($cur, array_intersect_key(body(), array_flip(['currency', 'date_format', 'week_start', 'theme', 'name_display', 'dashboard', 'credit_score', 'credit_score_date', 'show_accounts_panel'])));
+    $new = array_merge($cur, array_intersect_key(body(), array_flip(['currency', 'date_format', 'week_start', 'theme', 'name_display', 'dashboard', 'credit_score', 'credit_score_date', 'show_accounts_panel', 'tour_done'])));
     q('UPDATE users SET settings=? WHERE id=?', [json_encode($new), $u]);
     if (isset(body()['name'])) q('UPDATE users SET name=? WHERE id=?', [trim(body()['name']), $u]);
     return ['ok' => true, 'settings' => $new];

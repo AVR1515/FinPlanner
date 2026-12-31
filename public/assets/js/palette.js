@@ -21,7 +21,7 @@ function score(q, text) {
 function actions(ctx) {
   return [
     { g: 'Acciones', t: 'Nueva transacción', k: 'agregar crear gasto', i: 'plus', h: 'N', run: ctx.newTx }, { g: 'Acciones', t: 'Entrada rápida (texto)', k: 'rapida escribir', i: 'zap', h: 'Q', run: ctx.quick },
-    { g: 'Acciones', t: 'Actualizar cuentas conectadas', k: 'sincronizar refrescar reload', i: 'refresh-cw', run: ctx.refresh }, { g: 'Acciones', t: 'Cambiar tema claro / oscuro', k: 'dark light modo', i: 'moon', run: ctx.theme },
+    { g: 'Acciones', t: 'Recorrido guiado de la app', k: 'tour ayuda tutorial empezar', i: 'compass', run: ctx.tour }, { g: 'Acciones', t: 'Actualizar cuentas conectadas', k: 'sincronizar refrescar reload', i: 'refresh-cw', run: ctx.refresh }, { g: 'Acciones', t: 'Cambiar tema claro / oscuro', k: 'dark light modo', i: 'moon', run: ctx.theme },
     { g: 'Acciones', t: 'Ver alertas', k: 'notificaciones campana', i: 'bell', run: ctx.alerts }, { g: 'Acciones', t: 'Configurar alertas de presupuesto', k: 'umbral aviso', i: 'settings', run: ctx.alertPrefs },
     { g: 'Acciones', t: 'Contraer o expandir menú lateral', k: 'sidebar barra', i: 'menu', run: ctx.sidebar },
   ];

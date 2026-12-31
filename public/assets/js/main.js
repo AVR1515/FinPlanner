@@ -6,6 +6,7 @@ import { initFx } from './fx.js';
 import { initOffline } from './offline.js';
 import { initExcelButtons } from './xl-ui.js';
 import { initPalette } from './palette.js';
+import { startTour } from './tour.js';
 import { loadAlerts, announce, openAlerts, openAlertPrefs } from './alerts-ui.js';
 
 const NAV = [
@@ -85,9 +86,9 @@ function renderShell() {
     if (gWait && goKeys[e.key]) { location.hash = '#/' + goKeys[e.key]; gWait = 0; return; } gWait = 0;
     if (e.key === '/') { e.preventDefault(); $('#gsearch').focus(); } else if (e.key === 'n') openTxForm({ onSaved: () => route() }); else if (e.key === 'q') { e.preventDefault(); openQuick(() => route()); } else if (e.key === 'g') { gWait = 1; setTimeout(() => (gWait = 0), 1200); } else if (e.key === '[') $('#rail').click(); else if (e.key === '?') help(); };
   $('#avatar').onclick = (e) => { document.querySelector('.fp-menu')?.remove(); const m = document.createElement('div'); m.className = 'fp-menu card'; const r = e.currentTarget.getBoundingClientRect(); m.style.top = r.bottom + 8 + 'px'; m.style.right = innerWidth - r.right + 'px';
-    m.innerHTML = `<div class="who"><div class="avatar" style="width:40px;height:40px">${e.currentTarget.textContent}</div><div style="min-width:0"><b class="ellipsis" style="display:block">${esc(state.user.name)}</b><span class="muted ellipsis" style="display:block;font-size:12.5px">${esc(state.user.email)}</span></div></div><a href="#/settings/general">${icon('settings', 'sm')} Ajustes</a><button id="mtheme">${icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 'sm')} ${document.documentElement.dataset.theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}</button><button id="mrefresh">${icon('refresh-cw', 'sm')} Actualizar cuentas conectadas</button><hr><a href="#/settings/ai">${icon('sparkles', 'sm')} Inteligencia artificial</a><a href="#/settings/data">${icon('shield-check', 'sm')} Datos y respaldo</a><button id="mhelp">${icon('help-circle', 'sm')} Ayuda y atajos</button><button id="mlogout" class="danger-t">${icon('log-out', 'sm')} Cerrar sesión</button>`;
+    m.innerHTML = `<div class="who"><div class="avatar" style="width:40px;height:40px">${e.currentTarget.textContent}</div><div style="min-width:0"><b class="ellipsis" style="display:block">${esc(state.user.name)}</b><span class="muted ellipsis" style="display:block;font-size:12.5px">${esc(state.user.email)}</span></div></div><a href="#/settings/general">${icon('settings', 'sm')} Ajustes</a><button id="mtheme">${icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 'sm')} ${document.documentElement.dataset.theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}</button><button id="mrefresh">${icon('refresh-cw', 'sm')} Actualizar cuentas conectadas</button><hr><a href="#/settings/ai">${icon('sparkles', 'sm')} Inteligencia artificial</a><a href="#/settings/data">${icon('shield-check', 'sm')} Datos y respaldo</a><button id="mtour">${icon('compass', 'sm')} Recorrido guiado</button><button id="mhelp">${icon('help-circle', 'sm')} Ayuda y atajos</button><button id="mlogout" class="danger-t">${icon('log-out', 'sm')} Cerrar sesión</button>`;
     document.body.append(m); const off = (ev) => { if (!m.contains(ev.target) && ev.target !== e.currentTarget) { m.remove(); document.removeEventListener('mousedown', off); } }; setTimeout(() => document.addEventListener('mousedown', off), 0);
-    m.addEventListener('click', (ev) => { const t = ev.target.closest('a,button'); if (!t) return; m.remove(); if (t.id === 'mlogout') logout(); if (t.id === 'mhelp') help(); if (t.id === 'mtheme') $('#theme').click(); if (t.id === 'mrefresh') $('#refresh').click(); }); };
+    m.addEventListener('click', (ev) => { const t = ev.target.closest('a,button'); if (!t) return; m.remove(); if (t.id === 'mlogout') logout(); if (t.id === 'mhelp') help(); if (t.id === 'mtour') startTour(); if (t.id === 'mtheme') $('#theme').click(); if (t.id === 'mrefresh') $('#refresh').click(); }); };
   $('#addmenu').onclick = (e) => { document.querySelector('.fp-menu')?.remove(); const m = document.createElement('div'); m.className = 'fp-menu card'; m.style.width = '240px'; const r = e.currentTarget.getBoundingClientRect(); m.style.top = r.bottom + 8 + 'px'; m.style.right = innerWidth - r.right + 'px';
     m.innerHTML = `<button data-a="tx">${icon('plus', 'sm')} Nueva transacción <kbd class="kb">N</kbd></button><button data-a="quick">${icon('zap', 'sm')} Entrada rápida <kbd class="kb">Q</kbd></button><a href="#/settings/import">${icon('upload', 'sm')} Importar archivo</a><a href="#/ai">${icon('sparkles', 'sm')} Preguntar a la IA</a>`;
     document.body.append(m); const off = (ev) => { if (!m.contains(ev.target) && ev.target !== e.currentTarget) { m.remove(); document.removeEventListener('mousedown', off); } }; setTimeout(() => document.addEventListener('mousedown', off), 0);
@@ -118,10 +119,11 @@ function renderShell() {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     localStorage.setItem('fp_theme', next); applyTheme(next); setIcon(); state.settings.theme = next; api('PUT', '/settings', { theme: next }).catch(() => {});
   };
+  if (!state.settings.tour_done && !localStorage.fp_tour_done) setTimeout(() => { if (!document.querySelector('.modal-backdrop, .modal')) startTour(); }, 1200);
   initOffline(); initExcelButtons();
   loadAlerts().then((a) => setTimeout(() => announce(a), 1200)).catch(() => {});
   $('#bell').onclick = openAlerts;
-  initPalette({ newTx: () => openTxForm({ onSaved: () => route() }), quick: () => openQuick(() => route()), refresh: () => $('#refresh')?.click(), theme: () => $('#theme').click(), alerts: openAlerts, alertPrefs: openAlertPrefs, sidebar: () => $('#rail')?.click() });
+  initPalette({ tour: () => startTour(), newTx: () => openTxForm({ onSaved: () => route() }), quick: () => openQuick(() => route()), refresh: () => $('#refresh')?.click(), theme: () => $('#theme').click(), alerts: openAlerts, alertPrefs: openAlertPrefs, sidebar: () => $('#rail')?.click() });
   window.addEventListener('hashchange', route);
   window.addEventListener('keydown', (e) => { if (e.key === '/' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); $('#gsearch').focus(); } });
 }

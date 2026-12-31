@@ -335,3 +335,7 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 
 ## Hito 46 — Actualización automática
 - Al abrir la app (y al volver a ella tras estar en segundo plano) se actualizan solas las cuentas conectadas y las cotizaciones, como máximo cada 15 minutos. Un halo pulsante en tu inicial indica que está sincronizando; solo avisa si llegan movimientos nuevos.
+
+## Hito 47 — Recorrido guiado
+- La primera vez que alguien entra, un recorrido de 11 pasos resalta Dashboard, Transacciones, Plan de gastos, Metas/Facturas, Planificación, Informes, el «+», el buscador y el menú de cuenta, y termina con atajos para empezar (importar, añadir cuenta, conectar banco o cargar el ejemplo).
+- Se puede omitir, navegar con teclado y repetir desde el menú de la inicial o la paleta de comandos. Queda guardado en la cuenta (`tour_done`).
