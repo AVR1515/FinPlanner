@@ -181,7 +181,7 @@ function txRows(int $u, array $f, bool $withCount = true): array {
     if (!empty($f['account_id'])) $add('t.account_id=?', (int)$f['account_id']);
     if (!empty($f['category_id'])) { $cid = (int)$f['category_id']; $ids = array_merge([$cid], array_column(all('SELECT id FROM categories WHERE user_id=? AND parent_id=?', [$u, $cid]), 'id')); $w[] = '(t.category_id IN (' . implode(',', array_map('intval', $ids)) . ') OR t.id IN (SELECT transaction_id FROM splits WHERE category_id IN (' . implode(',', array_map('intval', $ids)) . ')))'; }
     if (($f['unreviewed'] ?? '') === '1') $w[] = 't.reviewed=0';
-    if (($f['excluded'] ?? '') === '1') $w[] = 't.excluded=1';
+    if (($f['excluded'] ?? '') === '1') $w[] = 't.excluded=1'; if (($f['excluded'] ?? '') === '0') $w[] = 't.excluded=0';
     if (($f['large'] ?? '') === '1') $w[] = 'ABS(t.amount)>=50000 AND t.transfer_id IS NULL';
     if (($f['uncategorized'] ?? '') === '1') $w[] = 't.category_id IS NULL AND t.is_split=0 AND t.transfer_id IS NULL';
     if (!empty($f['from'])) $add('t.date>=?', $f['from']);
@@ -437,8 +437,8 @@ function ruleImpact(int $u, string $pattern, string $mt, ?int $cat): array {
     foreach (all('SELECT id, payee, category_id FROM transactions WHERE user_id=? AND transfer_id IS NULL AND is_split=0', [$u]) as $t) { if (!ruleMatches(['pattern' => $pattern, 'match_type' => $mt], (string)$t['payee'])) continue; $n++; if (!$t['category_id']) { $unc++; $ids[] = (int)$t['id']; } elseif ($cat && (int)$t['category_id'] !== $cat) $diff++; }
     return ['matches' => $n, 'uncategorized' => $unc, 'different' => $diff, 'ids' => $ids];
 }
-$r->get('/rules/suggest', function () {
-    $u = uid(); $rules = all('SELECT * FROM rules WHERE user_id=?', [$u]); $g = [];
+function ruleSuggestions(int $u): array {
+    $rules = all('SELECT * FROM rules WHERE user_id=?', [$u]); $g = [];
     foreach (all("SELECT LOWER(TRIM(payee)) p, category_id, COUNT(*) c FROM transactions WHERE user_id=? AND transfer_id IS NULL AND is_split=0 AND payee IS NOT NULL AND payee<>'' GROUP BY LOWER(TRIM(payee)), category_id", [$u]) as $x) {
         $k = ruleKey($x['p']); if (strlen($k) < 3) continue; $g[$k]['total'] = ($g[$k]['total'] ?? 0) + (int)$x['c'];
         if ($x['category_id']) { $g[$k]['cats'][(int)$x['category_id']] = ($g[$k]['cats'][(int)$x['category_id']] ?? 0) + (int)$x['c']; $g[$k]['cat_total'] = ($g[$k]['cat_total'] ?? 0) + (int)$x['c']; } else $g[$k]['unc'] = ($g[$k]['unc'] ?? 0) + (int)$x['c'];
@@ -451,6 +451,14 @@ $r->get('/rules/suggest', function () {
         $out[] = ['pattern' => $k, 'match_type' => 'contains', 'category_id' => $best, 'category_name' => $cn[$best] ?? '', 'count' => $v['total'], 'consistency' => (int)round($bc / $v['cat_total'] * 100), 'uncategorized' => (int)($v['unc'] ?? 0)];
     }
     usort($out, fn($a, $b) => [$b['uncategorized'] > 0, $b['count']] <=> [$a['uncategorized'] > 0, $a['count']]); return array_slice($out, 0, 40);
+}
+$r->get('/rules/suggest', fn() => ruleSuggestions(uid()));
+/** Centro de revisión: cuánto hay pendiente en cada tipo de revisión. */
+$r->get('/review/summary', function () {
+    $u = uid(); $c = fn($w) => (int)val("SELECT COUNT(*) FROM transactions WHERE user_id=? AND $w", [$u]);
+    $dup = count(dupGroups($u)); $mer = count(Merchants::suggest($u)); $rul = count(ruleSuggestions($u));
+    $out = ['unreviewed' => $c('reviewed=0 AND excluded=0'), 'uncategorized' => $c('category_id IS NULL AND is_split=0 AND transfer_id IS NULL AND excluded=0'), 'large' => $c('reviewed=0 AND excluded=0 AND transfer_id IS NULL AND ABS(amount)>=50000'), 'duplicates' => $dup, 'merchants' => $mer, 'rules' => $rul];
+    $out['total'] = $out['unreviewed'] + $out['duplicates'] + $out['merchants'] + $out['rules']; return $out;
 });
 function ruleFromTx(array $t): array { $renamed = $t['original_payee'] && trim((string)$t['original_payee']) !== '' && trim((string)$t['original_payee']) !== trim((string)$t['payee']); return [ruleKey((string)($renamed ? $t['original_payee'] : $t['payee'])), $t['category_id'] ? (int)$t['category_id'] : null, $renamed ? trim((string)$t['payee']) : null]; }
 $r->get('/rules/preview', function () { $u = uid();

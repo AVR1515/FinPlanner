@@ -342,3 +342,7 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 
 ## Hito 48 — Fusionar comercios
 - Ajustes → Comercios: detecta nombres distintos del mismo lugar (Wal-mart / Walmart / «Purchase Wal-mart Super…»), los agrupa con casillas por variante y un nombre final editable; «Unir» renombra los movimientos conservando el nombre original, con «Recordar» crea una regla para los próximos cargos, y se puede deshacer. «Unir a mano» con búsqueda para el resto. API `/merchants*`.
+
+## Hito 49 — Centro de revisión
+- Transacciones → pestaña «Revisión» (con contador): Por revisar, Sin categoría, Montos grandes, Duplicados, Comercios (fusión) y Reglas sugeridas en un solo lugar. Marca revisadas una por una o en bloque, asigna categoría en línea, resuelve duplicados, une comercios y crea reglas. API `/review/summary`; enlace directo `#/transactions?review=1`.
+- Comercios sale de Ajustes y el botón «Duplicados» de la cabecera se integra aquí.

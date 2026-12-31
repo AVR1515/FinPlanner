@@ -391,3 +391,7 @@ body[data-role="editor"] #refresh { display: none !important; }
 .mg-head { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; } .mg-name { max-width: 260px; font-weight: 600; }
 .mg-v { display: flex; gap: 10px; align-items: center; padding: 7px 4px; border-top: 1px solid var(--border); cursor: pointer; min-width: 0; } .mg-v:first-of-type { border-top: 0; }
 .mg-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; } .mg-rule { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+
+.rv-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; } .rv-tab { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
+.rv-tab b { min-width: 22px; text-align: center; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); color: var(--text-3); font-size: 12px; } .rv-tab b.has { background: var(--warn-soft, #fef3c7); color: #b45309; }
+.rv-tab.on { border-color: var(--accent, #4f46e5); background: var(--accent-soft); color: var(--accent, #4f46e5); } .rv-intro { margin-bottom: 0; }

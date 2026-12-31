@@ -3,7 +3,7 @@ import { openTxForm } from './txform.js';
 import { pendingCard, openPending } from '../offline.js';
 import { exportTransactions } from '../xl-ui.js';
 import { renderInsights } from './transactions-insights.js';
-import { openDuplicates } from './duplicates.js';
+import { renderReview } from './review.js';
 import { openReceipt, openAiCategorize } from './ai-tools.js';
 import { accountsPanelHTML, bindAccountsPanel } from './acctpanel.js';
 
@@ -15,17 +15,18 @@ export async function render(el, { query }) {
     switch (f.range) { case 'month': return [`${y}-${p(m + 1)}-01`, '']; case 'last': return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))]; case '90': return [iso(new Date(Date.now() - 90 * 864e5)), '']; case 'year': return [`${y}-01-01`, '']; case 'custom': return [f.from, f.to]; default: return ['', '']; }
   };
   el.innerHTML = `<div class="with-panel"><div id="panel"></div><div style="min-width:0">${pendingCard()}
-    <div class="page-head" style="margin-bottom:14px"><h1>Transacciones</h1><div class="actions"><button class="btn" id="rcb" title="Leer un recibo con IA">${icon('image', 'sm')} Recibo</button><button class="btn" id="aib" title="Categorizar con IA">${icon('sparkles', 'sm')} Categorizar</button><button class="btn" id="dupb">${icon('copy', 'sm')} Duplicados <span class="chip warn" id="dupn" style="display:none"></span></button><button class="btn" id="insb">${icon('bar-chart-3', 'sm')} Análisis</button><button class="btn" id="exp">${icon('download', 'sm')} CSV</button><button class="btn" id="xlsb" title="Descargar en Excel con los filtros actuales">${icon('download', 'sm')} Excel</button><a class="btn" href="#/settings/import">${icon('upload', 'sm')} Importar</a></div></div>
-    <div class="tabs" id="tabs" style="margin-bottom:14px"><button data-t="">Todas</button><button data-t="expense">Gastos</button><button data-t="income">Ingresos</button><button data-t="transfer">Transferencias</button></div>
+    <div class="page-head" style="margin-bottom:14px"><h1>Transacciones</h1><div class="actions"><button class="btn" id="rcb" title="Leer un recibo con IA">${icon('image', 'sm')} Recibo</button><button class="btn" id="aib" title="Categorizar con IA">${icon('sparkles', 'sm')} Categorizar</button><button class="btn" id="insb">${icon('bar-chart-3', 'sm')} Análisis</button><button class="btn" id="exp">${icon('download', 'sm')} CSV</button><button class="btn" id="xlsb" title="Descargar en Excel con los filtros actuales">${icon('download', 'sm')} Excel</button><a class="btn" href="#/settings/import">${icon('upload', 'sm')} Importar</a></div></div>
+    <div class="tabs" id="tabs" style="margin-bottom:14px"><button data-t="">Todas</button><button data-t="expense">Gastos</button><button data-t="income">Ingresos</button><button data-t="transfer">Transferencias</button><button data-t="review" id="rvtab">${icon('shield-check', 'sm')} Revisión <span class="chip warn" id="rvn" style="display:none"></span></button></div>
+    <div id="rv" style="display:none"></div>
     <div id="ins" style="display:none;margin-bottom:14px"></div>
-    <div class="card pad" id="hdr" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"></div>
+    <div id="tx-main"><div class="card pad" id="hdr" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"></div>
     <div class="card" id="remwrap" style="margin-bottom:14px;display:none"><div class="card-head"><h2>Recordatorios</h2><button class="btn ghost icon-only sm" id="remtoggle">${icon('chevron-down', 'sm')}</button></div><div class="card-body"><div class="reminders" id="rem"></div></div></div>
     <div class="card"><div class="card-head" style="padding-bottom:12px"><div><h2>Transacciones</h2><div class="muted" id="sumline" style="font-size:12.5px">&nbsp;</div></div><div class="actions"><button class="btn primary sm" id="new">${icon('plus', 'sm')} Nueva</button></div></div>
       <div style="padding:0 20px"><div class="toolbar" style="margin-bottom:10px"><span class="muted">Filtros rápidos</span><button class="chip-btn" data-q="range">Este mes</button><button class="chip-btn" data-q="uncategorized">Sin categoría</button><button class="chip-btn" data-q="unreviewed">Sin revisar</button><button class="chip-btn" data-q="large">Montos grandes</button></div>
       <div class="toolbar"><div class="search" style="width:240px">${icon('search', 'sm')}<input class="input sm" id="q" placeholder="Buscar…" value="${esc(f.q)}"></div><span style="flex:1"></span>
         <button class="btn sm" id="bdate">${icon('calendar-clock', 'sm')} <span id="bdatel">Fecha</span></button><button class="btn sm" id="bfilt">${icon('filter', 'sm')} Filtro <span class="chip accent" id="bfn" style="display:none"></span></button><button class="btn sm icon-only" id="bcols" title="Columnas" aria-label="Columnas">${icon('settings', 'sm')}</button><button class="btn sm icon-only" id="bmenu" title="Más opciones" aria-label="Más opciones">⋮</button></div>
       <div id="bulk" style="display:none;align-items:center;gap:10px;padding:10px 20px;background:var(--accent-soft);flex-wrap:wrap"><b id="bulkn"></b><select class="input sm" id="bulkcat" style="width:190px">${catOptions('', { blank: 'Asignar categoría…' })}</select><button class="btn sm" id="bulkrev">${icon('check', 'sm')} Marcar revisadas</button><button class="btn sm" id="bulkex">Excluir de informes</button><button class="btn sm danger" id="bulkdel">${icon('trash-2', 'sm')} Eliminar</button><button class="btn sm ghost" id="bulkclr">Quitar selección</button></div>
-      <div class="table-wrap"><table class="t" id="ttable"><thead><tr><th style="width:30px"><input type="checkbox" id="all"></th><th style="width:36px" title="Revisada">${icon('check', 'sm')}</th><th class="sortable" data-sort="date">Fecha</th><th class="hide-m c-account">Cuenta</th><th class="sortable" data-sort="payee">Beneficiario</th><th class="hide-m c-category">Categoría</th><th class="hide-m c-excl" title="Excluir de informes y planes">Excluir</th><th class="r sortable" data-sort="amount">Importe</th></tr></thead><tbody id="tb"></tbody></table></div><div id="more" style="padding:14px;text-align:center"></div></div></div></div>`;
+      <div class="table-wrap"><table class="t" id="ttable"><thead><tr><th style="width:30px"><input type="checkbox" id="all"></th><th style="width:36px" title="Revisada">${icon('check', 'sm')}</th><th class="sortable" data-sort="date">Fecha</th><th class="hide-m c-account">Cuenta</th><th class="sortable" data-sort="payee">Beneficiario</th><th class="hide-m c-category">Categoría</th><th class="hide-m c-excl" title="Excluir de informes y planes">Excluir</th><th class="r sortable" data-sort="amount">Importe</th></tr></thead><tbody id="tb"></tbody></table></div><div id="more" style="padding:14px;text-align:center"></div></div></div></div></div>`;
   const $ = (s) => el.querySelector(s);
   $('#pcb')?.addEventListener('click', openPending);
   const drawPanel = () => { $('#panel').innerHTML = accountsPanelHTML(f.account_id); };
@@ -70,7 +71,7 @@ export async function render(el, { query }) {
     const cb = e.target.closest('[data-sel]'); if (cb) { cb.checked ? sel.add(+cb.dataset.sel) : sel.delete(+cb.dataset.sel); bulk(); return; }
     const ex = e.target.closest('[data-excl]'); if (ex) { await patch(+ex.dataset.excl, { excluded: ex.checked ? 1 : 0 }); draw(); toast(ex.checked ? 'Excluida de informes y planes' : 'Incluida de nuevo'); return; }
     const th = e.target.closest('[data-sort]'); if (th) { f.dir = f.sort === th.dataset.sort && f.dir === 'desc' ? 'asc' : 'desc'; f.sort = th.dataset.sort; load(); return; }
-    const tb = e.target.closest('#tabs button'); if (tb) { f.type = tb.dataset.t; load(); return; }
+    const tb = e.target.closest('#tabs button'); if (tb) { if (tb.dataset.t === 'review') { f.type = 'review'; $$tabs(); showReview(true); return; } const was = f.type === 'review'; f.type = tb.dataset.t; if (was) showReview(false); load(); return; }
     const qc = e.target.closest('[data-q]'); if (qc) { const k = qc.dataset.q; if (k === 'range') { f.range = f.range === 'month' ? 'all' : 'month'; } else f[k] = f[k] ? '' : '1'; load(); return; }
     const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('input,button')) openTxForm({ id: tr.dataset.id, ids: rows.map((x) => x.id), onSaved: async () => { const { refreshState } = await import('../core.js'); await refreshState(); drawPanel(); load(); } });
   });
@@ -81,12 +82,13 @@ export async function render(el, { query }) {
   $('#bulkrev').onclick = () => bulkDo({ action: 'reviewed', value: 1 }, 'Marcadas como revisadas');
   $('#bulkex').onclick = () => bulkDo({ action: 'excluded', value: 1 }, 'Excluidas de informes');
   $('#bulkdel').onclick = async () => { if (await confirmBox(`¿Eliminar ${sel.size} transacciones?`)) bulkDo({ action: 'delete' }, 'Eliminadas'); };
+  if (query.review) setTimeout(() => $('#rvtab')?.click(), 0);
   $('#new').onclick = () => openTxForm({ account_id: f.account_id, onSaved: async () => { const { refreshState } = await import('../core.js'); await refreshState(); drawPanel(); load(); } });
-  const dupCount = (n) => { const c = $('#dupn'); c.style.display = n ? '' : 'none'; c.textContent = n; };
-  get('/duplicates').then((r) => dupCount(r.count)).catch(() => {});
+  const rvCount = (n) => { const c = $('#rvn'); c.style.display = n ? '' : 'none'; c.textContent = n > 99 ? '99+' : n; };
+  get('/review/summary').then((r) => rvCount(r.total)).catch(() => {});
+  const showReview = (on) => { $('#rv').style.display = on ? '' : 'none'; $('#tx-main').style.display = on ? 'none' : ''; $('#ins').style.display = 'none'; if (on) renderReview($('#rv'), (n) => { rvCount(n); }); };
   $('#rcb').onclick = () => openReceipt(() => load());
   $('#aib').onclick = () => openAiCategorize(() => load());
-  $('#dupb').onclick = () => openDuplicates((n) => { dupCount(n); load(); });
   $('#insb').onclick = () => { f.insOpen = !f.insOpen; $('#ins').style.display = f.insOpen ? 'block' : 'none'; $('#insb').classList.toggle('primary', f.insOpen); if (f.insOpen) renderInsights($('#ins'), f.prm || {}); };
   $('#xlsb').onclick = () => exportTransactions(f.prm || {}, f.account_id ? 'cuenta' : 'transacciones');
   $('#exp').onclick = () => download('/export/csv' + qs({ account_id: f.account_id }));

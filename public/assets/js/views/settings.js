@@ -1,11 +1,10 @@
-import { render as renderMerchants } from './merchants.js';
 import { qrSvg } from '../qr.js';
 import { openLinkModal, openReconnect } from './connections-ui.js';
 import { backupPanel, changesPanel, passkeysPanel } from './settings-safety.js';
 import { parseSimplifiAccounts } from '../simplifi-accounts.js';
 import { state, get, post, put, del, api, esc, icon, money, fmtDate, modal, toast, confirmBox, formData, empty, catOptions, catById, accountOptions, download, applyTheme, refreshState, loading } from '../core.js';
 
-const TABS = [['general', 'General', 'settings'], ['categories', 'Categorías', 'tag'], ['rules', 'Reglas', 'filter'], ['merchants', 'Comercios', 'store'], ['migrate', 'Centro de migración', 'refresh-cw'], ['import', 'Importar', 'upload'], ['connections', 'Conexiones bancarias', 'link'], ['quotes', 'Cotizaciones', 'candlestick-chart'], ['ai', 'Inteligencia artificial', 'sparkles'], ['data', 'Datos y respaldo', 'shield-check']];
+const TABS = [['general', 'General', 'settings'], ['categories', 'Categorías', 'tag'], ['rules', 'Reglas', 'filter'], ['migrate', 'Centro de migración', 'refresh-cw'], ['import', 'Importar', 'upload'], ['connections', 'Conexiones bancarias', 'link'], ['quotes', 'Cotizaciones', 'candlestick-chart'], ['ai', 'Inteligencia artificial', 'sparkles'], ['data', 'Datos y respaldo', 'shield-check']];
 
 export async function render(el, { sub }) {
   let tab = sub[0] || 'general';
@@ -13,7 +12,7 @@ export async function render(el, { sub }) {
     el.innerHTML = `<div class="page-head"><div><h1>Ajustes</h1><p>Configura tu cuenta, tus datos y tus conexiones.</p></div></div><div class="grid" style="grid-template-columns:220px 1fr;align-items:start" id="sg"><div class="card pad nav" style="padding:8px">${TABS.map(([k, l, ic]) => `<a href="#/settings/${k}" class="${tab === k ? 'active' : ''}">${icon(ic)}<span>${l}</span></a>`).join('')}</div><div id="pane"></div></div>`;
     if (innerWidth < 900) el.querySelector('#sg').style.gridTemplateColumns = '1fr';
     el.querySelectorAll('#sg .nav a').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); tab = a.getAttribute('href').split('/')[2]; history.replaceState(null, '', '#/settings/' + tab); draw(); }));
-    ({ general, categories, rules, merchants: (p) => renderMerchants(p), migrate, import: importer, connections, quotes, ai, data })[tab](el.querySelector('#pane'));
+    ({ general, categories, rules, migrate, import: importer, connections, quotes, ai, data })[tab](el.querySelector('#pane'));
   };
 
   function general(p) {
