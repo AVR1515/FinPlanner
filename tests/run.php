@@ -14,7 +14,7 @@ t('TOTP rechaza código erróneo', Totp::verify($s, $c === '000000' ? '111111' :
 
 function tpdo(string $db): PDO { return getenv('FP_TEST_MYSQL') ? new PDO(getenv('FP_TEST_MYSQL'), 'fp', 'fp') : new PDO('sqlite:' . $db); }
 $port = random_int(20000, 29999); $db = sys_get_temp_dir() . '/fp_test_' . getmypid() . '.sqlite'; @unlink($db);
-$proc = proc_open(['php', '-S', "127.0.0.1:$port", '-t', __DIR__ . '/../public', __DIR__ . '/../public/router.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, ['FP_SQLITE' => $db, 'FP_APP_KEY' => 'test-key', 'FP_SIMPLEFIN_DEV' => '1', 'PATH' => getenv('PATH')] + (getenv('FP_TEST_MYSQL') ? ['FP_DB_DRIVER' => 'mysql', 'FP_MYSQL_DSN' => getenv('FP_TEST_MYSQL'), 'FP_MYSQL_USER' => 'fp', 'FP_MYSQL_PASS' => 'fp'] : []));
+$proc = proc_open(['php', '-S', "127.0.0.1:$port", '-t', __DIR__ . '/../public', __DIR__ . '/../public/router.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, ['FP_SQLITE' => $db, 'FP_APP_KEY' => 'test-key', 'FP_SIMPLEFIN_DEV' => '1', 'FP_MAIL_FILE' => sys_get_temp_dir() . '/fp_mail_' . getmypid() . '.txt', 'FP_BASE_URL' => 'https://fp.test', 'PATH' => getenv('PATH')] + (getenv('FP_TEST_MYSQL') ? ['FP_DB_DRIVER' => 'mysql', 'FP_MYSQL_DSN' => getenv('FP_TEST_MYSQL'), 'FP_MYSQL_USER' => 'fp', 'FP_MYSQL_PASS' => 'fp'] : []));
 $mport = $port + 1; $mproc = proc_open(['php', '-S', "127.0.0.1:$mport", __DIR__ . '/mock_simplefin.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $mpipes);
 register_shutdown_function(function () use ($proc, $mproc, $db) { proc_terminate($proc); proc_terminate($mproc); @unlink($db); });
 for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $port)) break; usleep(100000); }
@@ -174,6 +174,19 @@ t('integración: un traspaso mueve el dinero pero no cambia el patrimonio', $nw2
 call('DELETE', '/transactions/' . $tr['id']); t('integración: borrar un traspaso revierte ambas cuentas', $bal($ib['id']) === 0 && $bal($ia['id']) === $b0 - 5000, $bal($ib['id']) . '/' . $bal($ia['id']));
 call('DELETE', '/transactions/' . $itx['id']); [, $nw3] = call('GET', '/networth'); t('integración: borrar el gasto restaura saldo y patrimonio', $bal($ia['id']) === $b0 && $nw3['current']['net'] === $nw0['current']['net']);
 
+// ---- Recuperación de contraseña por correo ----
+$mf = sys_get_temp_dir() . '/fp_mail_' . getmypid() . '.txt'; @unlink($mf);
+[$fc, $fr] = call('POST', '/auth/forgot', ['email' => 'nadie@noexiste.com']); t('olvidé contraseña: responde igual si el correo no existe y no envía nada', $fc === 200 && !empty($fr['ok']) && !is_file($mf), $fc . '');
+[$fc2, $fr2] = call('POST', '/auth/forgot', ['email' => 't@example.com']); $mail = is_file($mf) ? file_get_contents($mf) : ''; preg_match('~https://fp.test/#/reset/([a-f0-9]{64})~', $mail, $mt); $rtok = $mt[1] ?? '';
+t('olvidé contraseña: manda el enlace con token de 64 caracteres al correo', $fc2 === 200 && $rtok !== '' && str_contains($mail, 'TO: t@example.com'), substr($mail, 0, 120));
+[, $chk] = call('GET', '/auth/reset-check?token=' . $rtok); [, $chk2] = call('GET', '/auth/reset-check?token=' . str_repeat('a', 64)); t('el enlace válido se reconoce y uno inventado no', $chk['valid'] === true && $chk2['valid'] === false);
+[$rc1] = call('POST', '/auth/reset', ['token' => $rtok, 'password' => 'corta']); t('restablecer: rechaza contraseñas cortas', $rc1 === 400, (string)$rc1);
+[$rc2] = call('POST', '/auth/reset', ['token' => str_repeat('b', 64), 'password' => 'nuevaClave2026']); t('restablecer: rechaza un token falso', $rc2 === 400, (string)$rc2);
+[$rc3] = call('POST', '/auth/reset', ['token' => $rtok, 'password' => 'nuevaClave2026']); t('restablecer: con el token válido cambia la contraseña', $rc3 === 200, (string)$rc3);
+[$rc4] = call('POST', '/auth/reset', ['token' => $rtok, 'password' => 'otraDistinta99']); t('restablecer: el enlace solo sirve una vez', $rc4 === 400, (string)$rc4);
+[$still2] = call('GET', '/bootstrap'); t('restablecer: cierra las sesiones abiertas', $still2 === 401, (string)$still2);
+call('POST', '/auth/logout'); $jar = []; [, $me2] = call('GET', '/auth/me'); $csrf = $me2['csrf']; [$lg] = call('POST', '/auth/login', ['email' => 't@example.com', 'password' => 'nuevaClave2026']); t('puedo entrar con la contraseña nueva', $lg === 200, (string)$lg);
+[, $me3] = call('GET', '/auth/me'); $csrf = $me3['csrf'] ?? $csrf; call('POST', '/auth/password', ['current' => 'nuevaClave2026', 'new' => 'password123']);
 [$cpw, ] = call('POST', '/auth/password', ['current' => 'password123', 'new' => 'otraClave456']); [$still] = call('GET', '/bootstrap'); t('cambiar contraseña mantiene abierta la sesión actual', $cpw === 200 && $still === 200, "$cpw/$still");
 [$cpw2] = call('POST', '/auth/password', ['current' => 'password123', 'new' => 'otraClave789']); t('la contraseña anterior ya no sirve', $cpw2 === 400, (string)$cpw2); call('POST', '/auth/password', ['current' => 'otraClave456', 'new' => 'password123']);
 // ---- Comercios: fusionar nombres parecidos ----
@@ -188,6 +201,20 @@ t('comercios: conserva el nombre original', $okn === 4 || $okn === 3, (string)$o
 [, $mcr] = call('POST', '/transactions', ['account_id' => $mca['id'], 'date' => date('Y-m-d'), 'amount' => -700, 'payee' => 'STARBUCKS #77 PORTLAND']); [, $mcg] = call('GET', '/transactions/' . $mcr['id']); t('comercios: la regla limpia los próximos cargos', ($mcg['payee'] ?? '') === 'Starbucks', json_encode($mcg ?? $mcr));
 call('POST', '/merchants/undo', ['items' => $mm['undo'], 'rule_id' => $mm['rule']['id']]); [, $msug2] = call('GET', '/merchants/suggest'); $back = false; foreach ($msug2 as $g) if ($g['key'] === 'starbucks') $back = true; t('comercios: deshacer restaura los nombres', $back);
 [$mc400] = call('POST', '/merchants/merge', ['name' => 'X', 'payees' => ['a']]); t('comercios: rechaza nombres muy cortos', $mc400 === 400, (string)$mc400);
+// ---- Inversiones profundas: lotes FIFO, ganancias realizadas, dividendos y rebalanceo ----
+[, $ina] = call('POST', '/accounts', ['name' => 'Broker Lotes', 'type' => 'investment']); $d400 = date('Y-m-d', strtotime('-400 days')); $d100 = date('Y-m-d', strtotime('-100 days')); $d30 = date('Y-m-d', strtotime('-30 days')); $d5 = date('Y-m-d', strtotime('-5 days'));
+call('POST', '/investments/tx', ['account_id' => $ina['id'], 'symbol' => 'LOTX', 'type' => 'stock', 'date' => $d400, 'action' => 'buy', 'quantity' => 10, 'price' => 10000, 'amount' => 100000]);
+call('POST', '/investments/tx', ['account_id' => $ina['id'], 'symbol' => 'LOTX', 'date' => $d100, 'action' => 'buy', 'quantity' => 10, 'price' => 12000, 'amount' => 120000]);
+call('POST', '/investments/tx', ['account_id' => $ina['id'], 'symbol' => 'LOTX', 'date' => $d30, 'action' => 'sell', 'quantity' => 15, 'price' => 15000, 'amount' => 225000]);
+call('POST', '/investments/tx', ['account_id' => $ina['id'], 'symbol' => 'LOTX', 'date' => $d5, 'action' => 'div', 'quantity' => 0, 'price' => 0, 'amount' => 3000]);
+[, $an] = call('GET', '/investments/analysis'); $rl = array_values(array_filter($an['realized'], fn($x) => $x['symbol'] === 'LOTX')); $ol = array_values(array_filter($an['lots'], fn($x) => $x['symbol'] === 'LOTX'));
+t('lotes FIFO: la venta consume primero el lote más antiguo (ganancia larga 500, corta 150)', count($rl) === 2 && array_sum(array_column(array_filter($rl, fn($x) => $x['term'] === 'long'), 'gain')) === 50000 && array_sum(array_column(array_filter($rl, fn($x) => $x['term'] === 'short'), 'gain')) === 15000, json_encode($rl));
+t('lotes FIFO: queda un lote abierto de 5 acciones con costo 600', count($ol) === 1 && abs($ol[0]['qty'] - 5) < 1e-6 && $ol[0]['basis'] === 60000 && $ol[0]['gain'] === 15000, json_encode($ol));
+[, $anv] = call('GET', '/investments/analysis?method=avg'); $rv = array_sum(array_column(array_filter($anv['realized'], fn($x) => $x['symbol'] === 'LOTX'), 'gain')); t('costo promedio: ganancia realizada distinta (600) a FIFO (650)', $rv === 60000 && array_sum(array_column($rl, 'gain')) === 65000, (string)$rv);
+t('dividendos: aparecen en 12 meses, proyección y serie mensual de 24 meses', $an['income']['ttm'] >= 3000 && count($an['income']['monthly']) === 24 && $an['income']['projected'] >= 3000, json_encode($an['income']['ttm']));
+call('PUT', '/settings', ['alloc_targets' => ['stock' => 60, 'bond' => 40]]); [, $an2] = call('GET', '/investments/analysis'); $cl = array_column($an2['allocation']['classes'], null, 'type');
+t('rebalanceo: calcula objetivo, desvío y monto a comprar/vender por clase', isset($cl['bond']) && $cl['bond']['target'] == 40 && $cl['bond']['trade'] > 0 && isset($cl['stock']['drift']), json_encode($an2['allocation']['classes']));
+call('PUT', '/settings', ['alloc_targets' => []]);
 [, $oa] = call('POST', '/accounts', ['name' => 'Offline Acct', 'type' => 'checking']); $ob = ['account_id' => $oa['id'], 'date' => date('Y-m-d'), 'amount' => -1234, 'payee' => 'Capturada offline', 'client_id' => 'abc-123', 'no_rules' => 1];
 [, $o1] = call('POST', '/transactions', $ob); [, $o2] = call('POST', '/transactions', $ob); [, $oc] = call('GET', '/transactions?q=' . urlencode('Capturada offline'));
 t('sin conexión: reenviar con el mismo client_id no duplica la transacción', $o1['id'] === $o2['id'] && !empty($o2['duplicate']) && count($oc['rows']) === 1, json_encode([$o1, $o2, count($oc['rows'])]));

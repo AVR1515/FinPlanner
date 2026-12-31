@@ -392,3 +392,13 @@ CREATE TABLE IF NOT EXISTS report_schedules (
   created_at VARCHAR(25) NOT NULL
 );
 CREATE INDEX idx_rsched_user ON report_schedules(user_id);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+  id {PK},
+  user_id INTEGER NOT NULL,
+  token_hash VARCHAR(64) NOT NULL,
+  ip VARCHAR(45),
+  expires_at VARCHAR(19) NOT NULL,
+  created_at VARCHAR(19) NOT NULL
+);
+CREATE INDEX idx_pwreset_hash ON password_resets(token_hash);

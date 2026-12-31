@@ -26,6 +26,32 @@ $r->post('/auth/register', function () {
     session_regenerate_id(true); startLogin($id);
     return ['ok' => true, 'csrf' => $_SESSION['csrf']];
 });
+/** Dirección pública del sitio para los enlaces de los correos (configúrala con base_url / FP_BASE_URL). */
+function baseUrl(): string {
+    $c = getenv('FP_BASE_URL') ?: cfg('base_url'); if ($c) return rtrim((string)$c, '/');
+    $https = !empty($_SERVER['HTTPS']) || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'; $h = preg_replace('/[^A-Za-z0-9.:\-\[\]]/', '', (string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
+    return ($https ? 'https://' : 'http://') . $h;
+}
+/** Olvidé mi contraseña: manda un enlace de un solo uso (1 hora). Siempre responde igual para no revelar qué correos existen. */
+$r->post('/auth/forgot', function () {
+    $email = strtolower(trim((string)inp('email'))); $ip = $_SERVER['REMOTE_ADDR'] ?? ''; $out = ['ok' => true, 'message' => 'Si ese correo tiene cuenta, te enviamos un enlace para restablecer la contraseña. Revisa también el spam.'];
+    if (!Mailer::valid($email)) return $out; $since = date('Y-m-d H:i:s', time() - 3600);
+    if ((int)val('SELECT COUNT(*) FROM password_resets WHERE ip=? AND created_at>?', [$ip, $since]) >= 6) throw new ApiError('Demasiadas solicitudes. Espera una hora.', 429);
+    $u = one('SELECT id, name FROM users WHERE email=?', [$email]); if (!$u) { insert('password_resets', ['user_id' => 0, 'token_hash' => hash('sha256', random_bytes(8)), 'ip' => $ip, 'expires_at' => $since, 'created_at' => now()]); return $out; }
+    if ((int)val('SELECT COUNT(*) FROM password_resets WHERE user_id=? AND created_at>?', [$u['id'], $since]) >= 3) return $out;
+    $tok = bin2hex(random_bytes(32)); insert('password_resets', ['user_id' => $u['id'], 'token_hash' => hash('sha256', $tok), 'ip' => $ip, 'expires_at' => date('Y-m-d H:i:s', time() + 3600), 'created_at' => now()]);
+    Mailer::send([$email], 'Restablece tu contraseña de FinPlanner', "Hola " . ($u['name'] ?: '') . ",\n\nRecibimos una solicitud para restablecer tu contraseña. Abre este enlace (vale 1 hora y solo se usa una vez):\n\n" . baseUrl() . "/#/reset/$tok\n\nSi no fuiste tú, ignora este correo: tu contraseña no cambia.\n\n— FinPlanner");
+    return $out;
+});
+$r->get('/auth/reset-check', function () { $t = (string)($_GET['token'] ?? ''); $ok = (bool)one('SELECT id FROM password_resets WHERE token_hash=? AND expires_at>? AND user_id>0', [hash('sha256', $t), date('Y-m-d H:i:s')]); return ['valid' => $ok]; });
+$r->post('/auth/reset', function () {
+    $ip = $_SERVER['REMOTE_ADDR'] ?? ''; q('DELETE FROM login_attempts WHERE at<?', [time() - 900]); if ((int)val('SELECT COUNT(*) FROM login_attempts WHERE ip=?', [$ip]) >= 8) throw new ApiError('Demasiados intentos. Espera 15 minutos.', 429);
+    $row = one('SELECT * FROM password_resets WHERE token_hash=? AND expires_at>? AND user_id>0', [hash('sha256', (string)inp('token')), date('Y-m-d H:i:s')]);
+    if (!$row) { q('INSERT INTO login_attempts (ip, at) VALUES (?, ?)', [$ip, time()]); throw new ApiError('El enlace no es válido o ya venció. Pide uno nuevo.', 400); }
+    $pw = (string)inp('password'); if (strlen($pw) < 8) throw new ApiError('La contraseña debe tener al menos 8 caracteres');
+    q('UPDATE users SET password_hash=?, session_epoch=session_epoch+1 WHERE id=?', [password_hash($pw, PASSWORD_DEFAULT), $row['user_id']]); q('DELETE FROM password_resets WHERE user_id=?', [$row['user_id']]);
+    return ['ok' => true];
+});
 $r->post('/auth/login', function () {
     startSession();
     $ip = $_SERVER['REMOTE_ADDR'] ?? '?';
@@ -86,7 +112,7 @@ $r->post('/auth/password', function () {
 });
 $r->put('/settings', function () {
     $u = actorId(); $cur = json_decode(val('SELECT settings FROM users WHERE id=?', [$u]) ?: '{}', true) ?: [];
-    $new = array_merge($cur, array_intersect_key(body(), array_flip(['currency', 'date_format', 'week_start', 'theme', 'name_display', 'dashboard', 'credit_score', 'credit_score_date', 'show_accounts_panel', 'tour_done'])));
+    $new = array_merge($cur, array_intersect_key(body(), array_flip(['currency', 'date_format', 'week_start', 'theme', 'name_display', 'dashboard', 'credit_score', 'credit_score_date', 'show_accounts_panel', 'tour_done', 'alloc_targets'])));
     q('UPDATE users SET settings=? WHERE id=?', [json_encode($new), $u]);
     if (isset(body()['name'])) q('UPDATE users SET name=? WHERE id=?', [trim(body()['name']), $u]);
     return ['ok' => true, 'settings' => $new];
@@ -642,6 +668,15 @@ $r->get('/investments/irr', function () {
     $out = ['total' => Finance::irr($u, $from, !empty($_GET['account_id']) ? (int)$_GET['account_id'] : null), 'accounts' => []];
     foreach (all("SELECT id FROM accounts WHERE user_id=? AND type IN ('investment','retirement')", [$u]) as $a) $out['accounts'][$a['id']] = Finance::irr($u, $from, (int)$a['id']);
     return $out;
+});
+/** Análisis profundo: lotes, ganancias realizadas, dividendos, asignación y rebalanceo. */
+$r->get('/investments/analysis', function () {
+    $u = uid(); $method = ($_GET['method'] ?? 'fifo') === 'avg' ? 'avg' : 'fifo'; $pos = Finance::positions($u); $accts = array_values(array_filter(Finance::balances($u), fn($a) => !$a['closed'] && in_array($a['type'], ['investment', 'retirement'])));
+    $lr = Portfolio::lots($u, $method); $set = json_decode(val('SELECT settings FROM users WHERE id=?', [actorId()]) ?: '{}', true) ?: []; $targets = is_array($set['alloc_targets'] ?? null) ? $set['alloc_targets'] : [];
+    $harvest = array_values(array_filter($lr['lots'], fn($l) => $l['gain'] < 0 && $l['basis'] > 0)); usort($harvest, fn($a, $b) => $a['gain'] <=> $b['gain']);
+    return ['method' => $method, 'lots' => $lr['lots'], 'realized' => array_slice($lr['realized'], 0, 300), 'realized_summary' => Portfolio::realizedSummary($lr['realized']), 'harvest' => array_slice($harvest, 0, 10),
+        'unrealized' => ['short' => array_sum(array_map(fn($l) => $l['term'] === 'short' ? $l['gain'] : 0, $lr['lots'])), 'long' => array_sum(array_map(fn($l) => $l['term'] === 'long' ? $l['gain'] : 0, $lr['lots']))],
+        'income' => Portfolio::income($u, $pos), 'allocation' => Portfolio::allocation($u, $pos, $accts, $targets), 'targets' => $targets];
 });
 $r->get('/investments', function () {
     $u = uid(); $pos = Finance::positions($u); $accts = array_values(array_filter(Finance::balances($u), fn($a) => in_array($a['type'], ['investment', 'retirement'])));

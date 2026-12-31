@@ -346,3 +346,13 @@ Ver `docs/PLAN-FASES.md`. Fase 1: pronóstico de flujo, pago de deudas, simulado
 ## Hito 49 — Centro de revisión
 - Transacciones → pestaña «Revisión» (con contador): Por revisar, Sin categoría, Montos grandes, Duplicados, Comercios (fusión) y Reglas sugeridas en un solo lugar. Marca revisadas una por una o en bloque, asigna categoría en línea, resuelve duplicados, une comercios y crea reglas. API `/review/summary`; enlace directo `#/transactions?review=1`.
 - Comercios sale de Ajustes y el botón «Duplicados» de la cabecera se integra aquí.
+
+## Hito 50 — Inversiones profundas
+- Inversiones → «Lotes y ganancias»: cada compra como lote (costo, valor, ganancia, plazo corto/largo y días para pasar a largo), método FIFO o costo promedio, ganancias realizadas por año (corto/largo plazo) con detalle de cada venta, y lista de pérdidas que podrías aprovechar (tax-loss harvesting, informativo).
+- «Dividendos»: últimos 12 meses, proyección anual, promedio mensual, rendimiento (y sobre costo), gráfica de 24 meses y tabla por título.
+- «Asignación»: dona por clase de activo, concentración por posición (avisa si una pasa del 25%), objetivos por clase y rebalanceo (cuánto comprar/vender), y resumen por cuenta. Objetivos en `settings.alloc_targets`.
+- API `GET /investments/analysis`, clase `api/lib/Portfolio.php`.
+
+## Hito 51 — Recuperación de contraseña por correo
+- «¿Olvidaste tu contraseña?» en el inicio de sesión → enlace por correo (token de 64 caracteres, solo se guarda su hash, vale 1 hora, un solo uso). Al cambiarla se cierran todas las sesiones. Respuesta idéntica exista o no el correo, y límites por IP y por cuenta.
+- La URL de los enlaces sale de `FP_BASE_URL` / ajuste `base_url` (o del host de la petición). Pruebas: `FP_MAIL_FILE` escribe los correos a un archivo en lugar de enviarlos.

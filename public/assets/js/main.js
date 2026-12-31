@@ -1,5 +1,6 @@
 import { openQuick } from './quick.js';
 import { loginWithPasskey, passkeysSupported } from './passkeys.js';
+import { renderForgot, renderReset } from './auth-reset.js';
 import { modal, state, get, post, $, $$, esc, icon, refreshState, applyTheme, toast, loading, api } from './core.js';
 import { openTxForm } from './views/txform.js';
 import { initFx } from './fx.js';
@@ -23,6 +24,7 @@ async function boot() {
   const jm = /^#\/join\/([\w-]+)/.exec(location.hash);
   if (!me.user && jm) { try { const info = await get('/household/invite/' + jm[1]); if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); return renderAuth(true, { token: jm[1], ...info }); } catch (e) { return renderAuth(false, { error: e.message }); } }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  const rm = /^#\/reset\/([a-f0-9]{64})$/.exec(location.hash); if (!me.user && rm) return renderReset(rm[1], () => renderAuth(me.registration));
   if (!me.user) return renderAuth(me.registration);
   state.settings = me.user.settings || {}; document.body.dataset.role = me.household?.role || 'admin';
   if (state.settings.theme) { localStorage.setItem('fp_theme', state.settings.theme); applyTheme(state.settings.theme); }
@@ -50,8 +52,10 @@ function renderAuth(canRegister, invite) {
       <label class="field"><span>Contraseña</span><input class="input" type="password" name="password" minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" required>${mode === 'register' ? '<div class="hint">Mínimo 8 caracteres.</div>' : ''}</label>
       <div id="autherr" class="alert danger" style="display:none"></div>
       <button class="btn primary" style="width:100%;padding:10px" type="submit">${mode === 'login' ? 'Entrar' : 'Crear cuenta'}</button>
+      ${mode === 'login' ? '<p class="sub" style="margin:12px 0 0;text-align:center"><a href="#" id="fgt">¿Olvidaste tu contraseña?</a></p>' : ''}
       ${mode === 'login' && passkeysSupported() ? `<button class="btn" style="width:100%;padding:10px;margin-top:10px" type="button" id="pkl">${icon('shield-check', 'sm')} Entrar con passkey</button>` : ''}
       ${canRegister && !invite?.token ? `<p class="sub" style="margin-top:18px;text-align:center">${mode === 'login' ? '<a href="#" id="sw">Crear la cuenta</a>' : '<a href="#" id="sw">Ya tengo cuenta</a>'}</p>` : ''}</form></div></div>`;
+    $('#fgt')?.addEventListener('click', (e) => { e.preventDefault(); renderForgot(() => renderAuth(canRegister, invite)); });
     $('#sw')?.addEventListener('click', (e) => { e.preventDefault(); mode = mode === 'login' ? 'register' : 'login'; draw(); });
     $('#pkl')?.addEventListener('click', async () => { try { const r = await loginWithPasskey(); state.csrf = r.csrf; if (r.new_device) sessionStorage.fp_nd = 1; location.hash = '#/dashboard'; location.reload(); } catch (err) { const b = $('#autherr'); b.textContent = err.name === 'NotAllowedError' ? 'Cancelado' : err.name === 'SecurityError' ? 'Las passkeys requieren abrir la app con un dominio, no una IP' : err.message; b.style.display = 'flex'; } });
     $('#authf').addEventListener('submit', async (e) => {

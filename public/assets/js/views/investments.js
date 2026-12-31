@@ -1,10 +1,11 @@
 import { renderBenchmark } from './benchmark.js';
+import { renderDeep } from './invest-deep.js';
 import { get, post, put, del, state, esc, icon, money, moneyCls, toCents, toDollars, fmtDate, today, modal, toast, confirmBox, formData, empty, accountOptions, refreshState } from '../core.js';
 import { donutBlock, lineChart, PALETTE } from '../charts.js';
 const ACTIONS = { buy: 'Compra', sell: 'Venta', div: 'Dividendo', reinvest: 'Reinversión', add: 'Acciones recibidas', remove: 'Acciones entregadas', split: 'Split' };
 const TYPES = { stock: 'Acciones', etf: 'ETF', fund: 'Fondo mutuo', bond: 'Bonos', crypto: 'Cripto', cash: 'Efectivo', other: 'Otro' };
 const RANGES = [['1W', '1S'], ['1M', '1M'], ['3M', '3M'], ['6M', '6M'], ['YTD', 'YTD'], ['1Y', '1A'], ['5Y', '5A']];
-const TABS = [['portfolio', 'Portafolio'], ['balances', 'Saldos'], ['performance', 'Rendimiento'], ['transactions', 'Transacciones']];
+const TABS = [['portfolio', 'Portafolio'], ['balances', 'Saldos'], ['performance', 'Rendimiento'], ['lots', 'Lotes y ganancias'], ['income', 'Dividendos'], ['allocation', 'Asignación'], ['transactions', 'Transacciones']];
 const pct = (v, d = 2) => (v > 0 ? '+' : '') + v.toFixed(d) + '%';
 const chip = (v, d = 2) => `<span class="chip ${v < 0 ? 'neg' : v > 0 ? 'pos' : ''}">${v < 0 ? '↘' : v > 0 ? '↗' : '–'} ${Math.abs(v).toFixed(d)}%</span>`;
 const COL = ['#38bdf8', '#22c55e', '#6366f1', '#f59e0b', '#ec4899', '#14b8a6'];
@@ -59,6 +60,8 @@ export async function render(el, { sub }) {
         body = bar + `<div class="card" style="margin-bottom:18px"><div class="card-head"><div><div class="muted">Rendimiento de hoy</div><b class="num" style="font-size:24px">${today.toFixed(2)}%</b></div><div><div class="muted">Cambio del periodo (${mode.toUpperCase()})</div><b class="num ${moneyCls(per1)}" style="font-size:24px">${pct(per1)}</b></div><span class="tabs" style="margin:0"><button data-mode="twr" class="${mode === 'twr' ? 'active' : ''}" title="Rendimiento ponderado por tiempo: elimina el efecto de tus aportes y retiros">TWR</button><button data-mode="irr" class="${mode === 'irr' ? 'active' : ''}" title="Tasa interna de retorno: considera cuándo y cuánto aportaste o retiraste">IRR</button></span></span></div><div class="card-body">${S.length > 1 ? lineChart({ labels: lbls, series, height: 280, width: 900, area: false, fmt: (v) => v.toFixed(1) + '%' }) : '<p class="muted">Sin historial de precios en este periodo.</p>'}</div></div>
           <div class="card"><div class="table-wrap"><table class="t"><thead><tr><th>Cuentas</th><th class="r">Día %</th><th class="r">Periodo %</th><th class="r">Saldo hoy</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
       }
+    } else if (['lots', 'income', 'allocation'].includes(tab)) {
+      body = '<div id="deep"></div>';
     } else {
       const txs = d.transactions.filter((t) => (!acct || t.account_id == acct) && (!q || ((t.symbol || '') + ' ' + (t.memo || '') + ' ' + (ACTIONS[t.action] || t.action)).toLowerCase().includes(q.toLowerCase())));
       const groups = {}; for (const t of txs) (groups[t.date.slice(0, 7)] ||= []).push(t);
@@ -67,6 +70,7 @@ export async function render(el, { sub }) {
     }
     el.innerHTML = head + body + (tab === 'performance' ? '<div id="bm" style="margin-top:18px"></div>' : '');
     if (tab === 'performance') renderBenchmark(el.querySelector('#bm'), range, acct);
+    if (el.querySelector('#deep')) renderDeep(el.querySelector('#deep'), tab, acct);
     el.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { tab = b.dataset.t; q = ''; history.replaceState(null, '', '#/investments/' + tab); draw(); }));
     el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { mode = b.dataset.mode; localStorage.fp_perf = mode; draw(); }));
     el.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => { range = b.dataset.r; draw(); }));
